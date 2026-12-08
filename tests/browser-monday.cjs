@@ -4,9 +4,11 @@ const root = path.join(__dirname, '..');
 const data = vm.runInNewContext(fs.readFileSync(path.join(root, 'routine-data.js'), 'utf8') + ';({routine: DEFAULT_ROUTINE, retired: RETIRED_MONDAY_ABDUCTION});');
 const oldRoutine = JSON.parse(JSON.stringify(data.routine));
 const monday = oldRoutine.find(day => day.id === 'mon__lower_b');
-monday.exercises = monday.exercises.filter(ex => ex.id !== 'mon__lower_b_ex_adduction');
-monday.exercises.filter(ex => ['mon__lower_b_ex2', 'mon__lower_b_ex5'].includes(ex.id)).forEach(ex => {ex.superset = null;});
-delete monday.adductionSupersetVersion;
+const oldPress = monday.exercises.find(ex => ex.id === 'mon__lower_b_ex2');
+const oldCalf = monday.exercises.find(ex => ex.id === 'mon__lower_b_ex5');
+oldPress.name = 'Horizontal Leg Press';
+if (oldCalf?.superset) delete oldCalf.superset.leadWorking;
+delete monday.legPressSupersetFlowVersion;
 (async () => {
   const browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   try {
@@ -27,18 +29,21 @@ delete monday.adductionSupersetVersion;
       await page.reload(); await page.selectOption('#workoutDayPicker', '4');
       const state = await page.evaluate(() => {
         const d = app.routine[4], press = d.exercises.find(ex => ex.id === 'mon__lower_b_ex2'), calf = d.exercises.find(ex => ex.id === 'mon__lower_b_ex5'), abd = d.exercises.find(ex => ex.id === 'mon__lower_b_ex_back_ext'), add = d.exercises.find(ex => ex.id === 'mon__lower_b_ex_adduction');
-        return {abd, add, count: app.getWorkingSetCounts().total, pressRest: app.getRestSeconds(press), calfRest: app.getRestSeconds(calf), pressSuperset: press.superset, calfSuperset: calf.superset, saved: app.session.logs.mon__lower_b_ex2[0], rows: app.session.logs.mon__lower_b_ex_adduction, overflow: document.documentElement.scrollWidth > innerWidth};
+        return {press, calf, abd, add, count: app.getWorkingSetCounts().total, pressRest: app.getRestSeconds(press), calfRest: app.getRestSeconds(calf), pressSuperset: press.superset, calfSuperset: calf.superset, saved: app.session.logs.mon__lower_b_ex2[0], rows: app.session.logs.mon__lower_b_ex_adduction, overflow: document.documentElement.scrollWidth > innerWidth};
       });
+      assert.equal(state.press.name, '45° Leg Press');
+      assert.equal(state.calf.superset.leadWorking, true);
       assert.equal(state.abd.name, 'Seated Hip Abduction'); assert.equal(state.abd.sets, 2); assert.equal(state.abd.targetReps, '12–20');
       assert.equal(state.add.name, 'Seated Hip Adduction'); assert.equal(state.add.sets, 2); assert.equal(state.add.targetReps, '12–20');
       assert.equal(state.count, 20); assert.equal(state.pressRest, 90); assert.equal(state.calfRest, 90);
       assert.equal(state.pressSuperset.id, 'lower_b_leg_press_calf'); assert.equal(state.calfSuperset.id, 'lower_b_leg_press_calf');
       assert.equal(state.saved.weight, 180); assert.equal(state.saved.completed, true); assert.equal(state.rows.length, 2); assert.equal(state.overflow, false);
       const summary = page.locator('.workout-overview > summary'); if (!await page.locator('.workout-overview').evaluate(el => el.open)) await summary.click();
-      await page.locator('.overview-exercise[data-exid="mon__lower_b_ex_adduction"]').click();
-      assert.equal(await page.locator('.exercise-name').textContent(), 'Seated Hip Adduction'); assert.equal(await page.locator('.set-row').count(), 2);
+      await page.locator('.overview-exercise[data-exid="mon__lower_b_ex2"]').click();
+      assert.equal(await page.locator('#card_mon__lower_b_ex2 .exercise-name').textContent(), '45° Leg Press');
+      assert.equal(await page.locator('#card_mon__lower_b_ex5 .exercise-name').textContent(), 'Leg Press Calf Press');
       await page.reload(); assert.equal(await page.evaluate(() => app.session.logs.mon__lower_b_ex2[0].weight), 180);
-      assert.deepEqual(errors, []); console.log(`${width}px: added adduction, 90s superset rests, reload and saved progress passed`);
+      assert.deepEqual(errors, []); console.log(`${width}px: 45° Leg Press, warm-up-first/calf-first superset, reload and saved progress passed`);
       await context.close();
     }
   } finally {await browser.close();}

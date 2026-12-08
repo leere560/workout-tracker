@@ -8,7 +8,7 @@
     const exercises = permanentDays.flatMap(day => day.exercises).filter(ex => !ex.isOptional);
     const normalSets = exercises.reduce((sum, ex) => sum + ex.sets, 0);
     const deloadSets = exercises.reduce((sum, ex) => sum + Math.max(2, Math.floor(ex.sets * .67)), 0);
-    const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v41';
+    const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v42';
     const reminder = typeof this.getBackupReminderInfo === 'function' ? this.getBackupReminderInfo() : { shouldRemind: false };
 
     this.routineEditorEl.innerHTML = `<div class="insights-page">
@@ -16,7 +16,7 @@
         ${this.routine.map(day => `<details class="program-day insight-details" data-dayid="${this.escapeHtml(day.id)}" ${openDays.has(day.id) ? 'open' : ''}><summary><span>${this.escapeHtml(day.title)}${day.oneTime ? ' · One-time' : ''}</span><small>${day.exercises.length} lifts · ${day.exercises.reduce((sum, ex) => sum + ex.sets, 0)} sets</small></summary>
           ${day.oneTime ? `<div class="routine-day-banner"><button type="button" class="secondary-btn dismiss-onetime-btn" data-dayid="${this.escapeHtml(day.id)}">Dismiss one-time workout</button></div>` : ''}
           <ul class="routine-exercise-list">${day.exercises.map((ex, idx) => `<li class="routine-exercise-row">
-            <div class="routine-exercise-info"><strong>${this.escapeHtml(ex.name)}</strong><small>${ex.sets} × ${this.escapeHtml(ex.targetReps)} · Rest ${this.escapeHtml(ex.rest || this.formatRest(ex.restSeconds || 120))}${ex.superset ? ` · Superset ${this.escapeHtml(ex.superset.tag || '')}` : ''}${ex.isOptional ? ' · Optional' : ''}</small></div>
+            <div class="routine-exercise-info"><strong>${this.escapeHtml(ex.name)}</strong><small>${ex.sets} × ${this.escapeHtml(ex.targetReps)} · Rest ${this.escapeHtml(ex.rest || this.formatRest(ex.restSeconds || 120))}${ex.superset ? ` · Superset ${this.escapeHtml(ex.superset.tag || '')}${ex.superset.leadWorking ? ' · Starts working sets' : ''}` : ''}${ex.isOptional ? ' · Optional' : ''}</small></div>
             <div class="routine-exercise-actions">
               <button type="button" class="secondary-btn move-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}" data-exid="${this.escapeHtml(ex.id)}" data-dir="-1" aria-label="Move ${this.escapeHtml(ex.name)} up" ${idx === 0 ? 'disabled' : ''}>↑</button>
               <button type="button" class="secondary-btn move-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}" data-exid="${this.escapeHtml(ex.id)}" data-dir="1" aria-label="Move ${this.escapeHtml(ex.name)} down" ${idx === day.exercises.length - 1 ? 'disabled' : ''}>↓</button>
@@ -314,6 +314,7 @@
     if (partnerId && partnerId !== ex.id) {
       const partner = day.exercises.find(e => e.id === partnerId);
       if (partner) {
+        const samePair = Boolean(oldSupersetId && partner.superset?.id === oldSupersetId);
         if (partner.superset?.id && partner.superset.id !== oldSupersetId) {
           day.exercises.forEach(e => {
             if (e.id !== partner.id && e.superset?.id === partner.superset.id) e.superset = null;
@@ -322,9 +323,16 @@
         const ssId = oldSupersetId || `ss_${dayId}_${Date.now().toString(36)}`;
         const ssRest = Number(fields.supersetRestSeconds) || 60;
         const pos = day.exercises.findIndex(e => e.id === ex.id) + 1;
-        const tip = `Alternate ${ex.name} and ${partner.name}. Rest ${ssRest} seconds after each set.`;
-        ex.superset = { id: ssId, tag: `${pos}A`, name: `${ex.name} + ${partner.name}`, tip, rest: `${ssRest} sec`, restSeconds: ssRest };
-        partner.superset = { id: ssId, tag: `${pos}B`, name: `${ex.name} + ${partner.name}`, tip, rest: `${ssRest} sec`, restSeconds: ssRest };
+        const defaultTip = `Alternate ${ex.name} and ${partner.name}. Rest ${ssRest} seconds after each set.`;
+        const existingTip = samePair ? (ex.superset?.tip || partner.superset?.tip) : '';
+        const tip = existingTip ? existingTip.replace(/\b\d+\s*seconds?\b/i, `${ssRest} seconds`) : defaultTip;
+        const ssName = samePair && ex.superset?.name ? ex.superset.name : `${ex.name} + ${partner.name}`;
+        const exLead = samePair && Boolean(ex.superset?.leadWorking);
+        const partnerLead = samePair && Boolean(partner.superset?.leadWorking);
+        const exTag = samePair && ex.superset?.tag ? ex.superset.tag : `${pos}A`;
+        const partnerTag = samePair && partner.superset?.tag ? partner.superset.tag : `${pos}B`;
+        ex.superset = { id: ssId, tag: exTag, name: ssName, tip, rest: `${ssRest} sec`, restSeconds: ssRest, ...(exLead ? { leadWorking: true } : {}) };
+        partner.superset = { id: ssId, tag: partnerTag, name: ssName, tip, rest: `${ssRest} sec`, restSeconds: ssRest, ...(partnerLead ? { leadWorking: true } : {}) };
       }
     } else {
       ex.superset = null;

@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '22',
+  CURRENT_ROUTINE_REV: '23',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -32,8 +32,10 @@
     const restoredWrites = new Map([...stagedWrites, ...restored.writes]);
     const adduction = this.prepareMondayAdductionAndSuperset(restored.routine, this.storageOverlay(restoredWrites, storage), options);
     const adductionWrites = new Map([...restoredWrites, ...adduction.writes]);
-    const combo = this.prepareOneTimeSundayCombo(adduction.routine, this.storageOverlay(adductionWrites, storage));
-    return { routine: combo.routine, writes: new Map([...adductionWrites, ...combo.writes]) };
+    const legPressFlow = this.prepareMondayLegPressAndSupersetFlow(adduction.routine, this.storageOverlay(adductionWrites, storage), options);
+    const legPressWrites = new Map([...adductionWrites, ...legPressFlow.writes]);
+    const combo = this.prepareOneTimeSundayCombo(legPressFlow.routine, this.storageOverlay(legPressWrites, storage));
+    return { routine: combo.routine, writes: new Map([...legPressWrites, ...combo.writes]) };
   },
 
   isOneTimeWorkoutCompleted(dayId, storage = localStorage) {
@@ -232,6 +234,74 @@
       const before = JSON.stringify(draft);
       staged.ensureMondayAbductionRows(draft, day);
       if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+    }
+    return { routine: updated, writes };
+  },
+
+  prepareMondayLegPressAndSupersetFlow(routine, storage = localStorage, options = {}) {
+    const updated = JSON.parse(JSON.stringify(routine)), writes = new Map();
+    const day = updated.find(item => item.id === 'mon__lower_b');
+    if (!day) return { routine: updated, writes };
+    if (options.fastStartup && day.legPressSupersetFlowVersion === 1) return { routine: updated, writes };
+    const defaults = (typeof DEFAULT_ROUTINE !== 'undefined' ? DEFAULT_ROUTINE : []).find(item => item.id === 'mon__lower_b');
+    const canonicalPress = defaults?.exercises.find(item => item.id === 'mon__lower_b_ex2');
+    const canonicalCalf = defaults?.exercises.find(item => item.id === 'mon__lower_b_ex5');
+    let renamedPress = false;
+    if (day.legPressSupersetFlowVersion !== 1) {
+      const press = day.exercises.find(ex => ex.id === 'mon__lower_b_ex2');
+      const calf = day.exercises.find(ex => ex.id === 'mon__lower_b_ex5');
+      if (press && canonicalPress) {
+        if (press.name === 'Horizontal Leg Press') {
+          press.name = canonicalPress.name;
+          renamedPress = true;
+          if (!press.notes || press.notes === 'Feet placed low-to-mid and shoulder-width on platform; maximize knee flexion depth to target quads while keeping hips glued to the pad.') {
+            press.notes = canonicalPress.notes;
+          }
+          if (!press.videoUrl || press.videoUrl === 'https://www.youtube.com/results?search_query=Jeff+Nippard+leg+press+technique') {
+            press.videoUrl = canonicalPress.videoUrl;
+          }
+        }
+        if (press.superset?.id === 'lower_b_leg_press_calf' && canonicalPress.superset) {
+          const restSeconds = Number.isFinite(press.superset.restSeconds) ? press.superset.restSeconds : canonicalPress.superset.restSeconds;
+          press.superset = {
+            ...JSON.parse(JSON.stringify(canonicalPress.superset)),
+            restSeconds,
+            rest: `${restSeconds} sec`
+          };
+        }
+      }
+      if (calf && canonicalCalf) {
+        if (!calf.notes || calf.notes === 'Balls of feet on lower edge; achieve full ankle flexion stretch with a 2-second dead stop.') {
+          calf.notes = canonicalCalf.notes;
+        }
+        if (calf.superset?.id === 'lower_b_leg_press_calf' && canonicalCalf.superset) {
+          const restSeconds = Number.isFinite(calf.superset.restSeconds) ? calf.superset.restSeconds : canonicalCalf.superset.restSeconds;
+          calf.superset = {
+            ...JSON.parse(JSON.stringify(canonicalCalf.superset)),
+            restSeconds,
+            rest: `${restSeconds} sec`
+          };
+        }
+      }
+      day.legPressSupersetFlowVersion = 1;
+    }
+    const press = day.exercises.find(ex => ex.id === 'mon__lower_b_ex2');
+    if (press && (renamedPress || press.name === '45° Leg Press')) {
+      const staged = Object.assign(Object.create(this), { routine: updated });
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i), retained = key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_');
+        if (!(retained || key === this.storageKeys.legacyCurrentSession || key.startsWith(this.storageKeys.currentSessionPrefix))) continue;
+        let draft; try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
+        if (draft?.dayId !== day.id || !Array.isArray(draft.logs?.[press.id])) continue;
+        const untouched = !retained && draft.initialLogs && !staged.hasSessionProgress(draft) && !draft.swaps?.[press.id];
+        if (!untouched) continue;
+        const before = JSON.stringify(draft);
+        draft.logs[press.id].forEach(row => {
+          if (!row.exerciseName || row.exerciseName === 'Horizontal Leg Press') row.exerciseName = press.name;
+        });
+        draft.initialLogs[press.id] = JSON.parse(JSON.stringify(draft.logs[press.id]));
+        if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+      }
     }
     return { routine: updated, writes };
   },

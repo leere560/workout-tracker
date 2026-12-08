@@ -29,7 +29,10 @@
   },
 
   getExerciseIncrement(ex, effectiveName) {
-    const preference = this.exercisePreferences?.[effectiveName || ex?.name];
+    const key = effectiveName || ex?.name;
+    const preference = typeof this.getExercisePreference === 'function'
+      ? this.getExercisePreference(key)
+      : this.exercisePreferences?.[key];
     if ([1, 2.5, 5, 10].includes(Number(preference?.increment))) return Number(preference.increment);
     if ((!effectiveName || effectiveName === ex?.name) && [1, 2.5, 5, 10].includes(Number(ex?.increment))) return Number(ex.increment);
     const rawName = (effectiveName || (ex ? ex.name : '') || '').toLowerCase();
@@ -623,15 +626,23 @@
     return Boolean(this.getDeferTargetGroup(exId));
   },
 
+  getSupersetWorkingOrder(group) {
+    if (!Array.isArray(group) || group.length <= 1) return group;
+    const leaders = group.filter(ex => ex?.superset?.leadWorking);
+    if (!leaders.length) return group;
+    return [...leaders, ...group.filter(ex => !ex?.superset?.leadWorking)];
+  },
+
   getNextSet() {
     for (const group of this.getExerciseGroups()) {
       for (const candidate of group) {
         const warmup = this.getNextWarmup(candidate.id);
         if (warmup) return warmup;
       }
-      const maxSets = Math.max(0, ...group.map(candidate => this.session?.logs?.[candidate.id]?.length || 0));
+      const workingGroup = this.getSupersetWorkingOrder(group);
+      const maxSets = Math.max(0, ...workingGroup.map(candidate => this.session?.logs?.[candidate.id]?.length || 0));
       for (let setIdx = 0; setIdx < maxSets; setIdx++) {
-        for (const candidate of group) {
+        for (const candidate of workingGroup) {
           const set = this.session?.logs?.[candidate.id]?.[setIdx];
           if (this.isSetPending(set)) return { ex: candidate, setIdx, type: 'working' };
         }

@@ -30,8 +30,8 @@ function legacyRoutine(defaults) {
   return routine;
 }
 
-// Exercise the earlier v34-v37 repair stages against their historical program fixtures.
-function setup({simplify = false, real = false, v38 = false} = {}) {
+// Exercise the earlier v34-v38 repair stages against their historical program fixtures, or full v42 when v42=true.
+function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) {
   const values = new Map(), elements = new Map();
   let failKey;
   const storage = {getItem: key => values.get(key) ?? null,
@@ -46,16 +46,18 @@ function setup({simplify = false, real = false, v38 = false} = {}) {
     document: {addEventListener() {}, getElementById: element, querySelector: () => ({click() {}}), body: {classList}},
     window: {}, setInterval: () => 1, clearInterval() {}, confirm: () => true, alert() {}});
   vm.runInContext(fs.readFileSync(path.join(root, 'routine-data.js'), 'utf8'), context);
-  if (!v38) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises = m.exercises.filter(e => e.id !== MONDAY_HIP_ADDUCTION.id); delete m.adductionSupersetVersion; }`, context);
-  if (!simplify && !real && !v38) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach((e,i) => {e.superset={id:'lower_b_leg_press_calf', tag:i?'2B':'2A', rest:'60 sec',restSeconds:60};}); }`, context);
-  if ((simplify || real) && !v38) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach(e => {e.superset = null;}); }`, context);
+  if (!v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); const p = m.exercises.find(e => e.id === 'mon__lower_b_ex2'); const c = m.exercises.find(e => e.id === 'mon__lower_b_ex5'); if (p) p.name = 'Horizontal Leg Press'; if (c?.superset) delete c.superset.leadWorking; delete m.legPressSupersetFlowVersion; }`, context);
+  if (!v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises = m.exercises.filter(e => e.id !== MONDAY_HIP_ADDUCTION.id); delete m.adductionSupersetVersion; }`, context);
+  if (!simplify && !real && !v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach((e,i) => {e.superset={id:'lower_b_leg_press_calf', tag:i?'2B':'2A', rest:'60 sec',restSeconds:60};}); }`, context);
+  if ((simplify || real) && !v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach(e => {e.superset = null;}); }`, context);
   if (simplify) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises = m.exercises.filter(e => e.id !== RETIRED_MONDAY_ABDUCTION.id); }`, context);
   loadApp(context);
   const defaults = vm.runInContext('JSON.parse(JSON.stringify(DEFAULT_ROUTINE))', context);
   const app = Object.create(context.App.prototype);
-  // Keep historical v36/v37 regressions on their respective stages.
+  // Keep historical v36/v37/v38 regressions on their respective stages.
   if (simplify) app.prepareMondayRestoration = app.prepareMondaySimplification;
-  if (!v38) app.prepareMondayAdductionAndSuperset = routine => ({routine, writes: new Map()});
+  if (!v38 && !v42) app.prepareMondayAdductionAndSuperset = routine => ({routine, writes: new Map()});
+  if (!v42) app.prepareMondayLegPressAndSupersetFlow = routine => ({routine, writes: new Map()});
   const keys = ['routine', 'routineRev', 'history', 'lastWeights', 'machineSettings', 'equipmentSettings', 'exerciseNotes',
     'exercisePreferences', 'wakeLockEnabled', 'deloadActive', 'deloadStartDate', 'lastBackupTime', 'timerTargetEnd', 'timerTotalDuration'];
   app.storageKeys = Object.fromEntries(keys.map(key => [key, key]));
@@ -625,4 +627,243 @@ test('a later deliberate adduction removal is not reversed on routine reload', (
   day.exercises = day.exercises.filter(ex => ex.id !== 'mon__lower_b_ex_adduction');
   values.set('routine', JSON.stringify(later)); upgrade();
   assert.ok(!app.routine.find(item => item.id === dayId).exercises.some(ex => ex.id === 'mon__lower_b_ex_adduction'));
+});
+
+function v41Routine(defaults) {
+  const routine = clone(defaults), day = routine.find(item => item.id === dayId);
+  const press = day.exercises.find(ex => ex.id === 'mon__lower_b_ex2');
+  const calf = day.exercises.find(ex => ex.id === 'mon__lower_b_ex5');
+  press.name = 'Horizontal Leg Press';
+  press.notes = 'Feet placed low-to-mid and shoulder-width on platform; maximize knee flexion depth to target quads while keeping hips glued to the pad.';
+  press.videoUrl = 'https://www.youtube.com/results?search_query=Jeff+Nippard+leg+press+technique';
+  press.superset = { id: 'lower_b_leg_press_calf', tag: '2A', name: 'Same-Machine Superset (Quads + Calves)', tip: 'Alternate one set of each exercise. Rest 90 seconds after each set.', rest: '90 sec', restSeconds: 90 };
+  calf.notes = 'Balls of feet on lower edge; achieve full ankle flexion stretch with a 2-second dead stop.';
+  calf.superset = { id: 'lower_b_leg_press_calf', tag: '2B', name: 'Same-Machine Superset (Quads + Calves)', tip: 'Alternate one set of each exercise. Rest 90 seconds after each set.', rest: '90 sec', restSeconds: 90 };
+  delete day.legPressSupersetFlowVersion;
+  return routine;
+}
+
+test('v42 Monday defaults clarify 45° Leg Press and run leg press warm-ups before calf-first alternating cadence', () => {
+  const {app, defaults} = setup({v42: true});
+  app.routine = clone(defaults);
+  const day = app.routine.find(item => item.id === dayId);
+  const press = day.exercises.find(ex => ex.id === 'mon__lower_b_ex2');
+  const calf = day.exercises.find(ex => ex.id === 'mon__lower_b_ex5');
+  assert.equal(press.name, '45° Leg Press');
+  assert.equal(press.sets, 3);
+  assert.equal(calf.name, 'Leg Press Calf Press');
+  assert.equal(calf.sets, 4);
+  assert.equal(calf.superset.leadWorking, true);
+  assert.equal(press.superset.leadWorking, undefined);
+  assert.equal(day.exercises.reduce((n, ex) => n + ex.sets, 0), 20);
+  assert.equal(app.getCanonicalExerciseName('Horizontal Leg Press'), '45° Leg Press');
+  assert.ok(app.getSubstitutionsForExercise(press.name, press).some(item => item.name === 'Horizontal Leg Press'));
+
+  app.session = app.initNewSession(app.activeDayIndex);
+  // Complete Exercise 1 so the leg press / calf superset is active
+  app.session.logs.mon__lower_b_ex_hip_thrust.forEach(row => { row.completed = true; row.rirAnswered = true; });
+  assert.equal(app.getNextSet().ex.id, calf.id);
+  assert.equal(app.getNextSet().setIdx, 0);
+
+  // Add 45° Leg Press warm-ups: warm-ups must run first, then Calf 1 -> Leg Press 1 -> ... -> Calf 4
+  app.revealWorkoutSet = () => {};
+  assert.equal(app.addWarmupSets(press.id), true);
+  const finalWarmupHtml = (() => {
+    const warmups = app.getWarmupSets(press.id);
+    warmups[0].completed = true;
+    warmups[1].completed = true;
+    const html = app.renderWarmupSets(press);
+    warmups[0].completed = false;
+    warmups[1].completed = false;
+    return html;
+  })();
+  assert.match(finalWarmupHtml, /Rest 90 sec before Leg Press Calf Press Set 1/);
+
+  const sequence = [];
+  while (true) {
+    const next = app.getNextSet();
+    if (!next || ![press.id, calf.id].includes(next.ex.id)) break;
+    sequence.push(`${next.ex.id === press.id ? 'LP' : 'Calf'}:${next.type}:${next.setIdx}`);
+    if (next.type === 'warmup') app.session.warmups[next.ex.id][next.setIdx].completed = true;
+    else app.session.logs[next.ex.id][next.setIdx].completed = true;
+  }
+  assert.deepEqual(sequence, [
+    'LP:warmup:0', 'LP:warmup:1', 'LP:warmup:2',
+    'Calf:working:0', 'LP:working:0',
+    'Calf:working:1', 'LP:working:1',
+    'Calf:working:2', 'LP:working:2',
+    'Calf:working:3'
+  ]);
+  assert.equal(app.getNextSet().ex.id, 'mon__lower_b_ex3');
+});
+
+test('v42 disabling Monday superset returns to 45° Leg Press straight sets first and skipping keeps alternation clean', () => {
+  const {app, defaults} = setup({v42: true});
+  app.routine = clone(defaults);
+  app.session = app.initNewSession(app.activeDayIndex);
+  const press = app.findExerciseById('mon__lower_b_ex2');
+  const calf = app.findExerciseById('mon__lower_b_ex5');
+  app.session.logs.mon__lower_b_ex_hip_thrust.forEach(row => { row.completed = true; row.rirAnswered = true; });
+
+  // Skipping Calf Set 1 goes directly to 45° Leg Press Set 1, then Calf Set 2
+  app.session.logs[calf.id][0].skipped = true;
+  assert.equal(app.getNextSet().ex.id, press.id);
+  assert.equal(app.getNextSet().setIdx, 0);
+  app.session.logs[press.id][0].completed = true;
+  assert.equal(app.getNextSet().ex.id, calf.id);
+  assert.equal(app.getNextSet().setIdx, 1);
+
+  // Toggling superset off restores straight-set order (45° Leg Press first with 180s rest, then Calves with 120s rest)
+  app.session = app.initNewSession(app.activeDayIndex);
+  app.session.logs.mon__lower_b_ex_hip_thrust.forEach(row => { row.completed = true; row.rirAnswered = true; });
+  app.session.disabledSupersets.lower_b_leg_press_calf = true;
+  assert.equal(app.getRestSeconds(press), 180);
+  assert.equal(app.getRestSeconds(calf), 120);
+  assert.equal(app.getNextSet().ex.id, press.id);
+  assert.equal(app.getNextSet().setIdx, 0);
+  app.revealWorkoutSet = () => {};
+  app.addWarmupSets(press.id);
+  app.getWarmupSets(press.id).slice(0, 2).forEach(w => { w.completed = true; });
+  assert.match(app.renderWarmupSets(press), /Rest 3 min before working sets/);
+});
+
+test('v42 alias preserves Horizontal Leg Press history, setup, notes, and preferences for 45° Leg Press', () => {
+  const {app, defaults} = setup({v42: true});
+  app.routine = clone(defaults);
+  app.equipmentSettings = { 'Horizontal Leg Press': 'Seat #3, pin #2' };
+  app.exerciseNotes = { 'Horizontal Leg Press': 'Low foot placement' };
+  app.exercisePreferences = { 'Horizontal Leg Press': { increment: 5 } };
+  app.history = [{
+    id: 'h_hlp',
+    date: '2026-11-16T18:00:00Z',
+    dayId,
+    dayTitle: 'Mon - Lower B',
+    exercises: {
+      'Horizontal Leg Press': {
+        sets: [
+          { setNum: 1, weight: 270, reps: 8, completed: true },
+          { setNum: 2, weight: 270, reps: 8, completed: true },
+          { setNum: 3, weight: 270, reps: 8, completed: true }
+        ]
+      }
+    }
+  }];
+  const press = app.findExerciseById('mon__lower_b_ex2');
+  assert.equal(app.getEquipmentSetting('45° Leg Press'), 'Seat #3, pin #2');
+  assert.equal(app.getExerciseNote('45° Leg Press'), 'Low foot placement');
+  assert.equal(app.getExerciseIncrement(press, '45° Leg Press'), 5);
+  assert.equal(app.getPreviousExercisePerformance('45° Leg Press').sets[0].weight, 270);
+  assert.equal(app.getPersonalRecord('45° Leg Press').maxWeight, 270);
+  const target = app.getSetTarget(press, 0, '45° Leg Press');
+  assert.equal(target.targetWeight, 275);
+  assert.equal(target.isProgressionIncrease, true);
+  assert.equal(app.getExerciseMuscleCredits('45° Leg Press').direct[0], 'Quads');
+});
+
+test('v42 upgrades v41 routines and untouched drafts atomically, preserves progressed drafts, and rolls back on failure', () => {
+  const {app, values, defaults, upgrade, stored, snapshot, failOnce} = setup({v42: true});
+  const old = v41Routine(defaults);
+  app.routine = clone(old);
+  const untouched = app.initNewSession(app.activeDayIndex);
+  const progressed = app.initNewSession(app.activeDayIndex);
+  progressed.id = 'retained-progressed';
+  Object.assign(progressed.logs.mon__lower_b_ex2[0], { weight: 225, reps: 8, completed: true });
+  progressed.lastInteractionAt = '2026-11-18T17:00:00.000Z';
+
+  values.set('routine', JSON.stringify(old));
+  values.set('routineRev', '22');
+  values.set(app.getSessionKey(dayId), JSON.stringify(untouched));
+  values.set('gym_saved_draft_retained', JSON.stringify(progressed));
+
+  const before = snapshot();
+  failOnce('routineRev');
+  upgrade();
+  assert.deepEqual(snapshot(), before);
+
+  const day = upgrade();
+  const press = day.exercises.find(ex => ex.id === 'mon__lower_b_ex2');
+  const calf = day.exercises.find(ex => ex.id === 'mon__lower_b_ex5');
+  assert.equal(press.name, '45° Leg Press');
+  assert.equal(calf.superset.leadWorking, true);
+  assert.equal(day.legPressSupersetFlowVersion, 1);
+
+  const updatedUntouched = stored(app.getSessionKey(dayId));
+  assert.ok(updatedUntouched.logs.mon__lower_b_ex2.every(row => row.exerciseName === '45° Leg Press'));
+  assert.equal(app.hasSessionProgress(updatedUntouched), false);
+
+  const retained = stored('gym_saved_draft_retained');
+  assert.equal(retained.logs.mon__lower_b_ex2[0].weight, 225);
+  assert.equal(retained.logs.mon__lower_b_ex2[0].exerciseName, 'Horizontal Leg Press');
+  assert.equal(retained.lastInteractionAt, progressed.lastInteractionAt);
+
+  // Idempotent on repeat load and respects deliberate later edits
+  const once = snapshot();
+  upgrade();
+  assert.deepEqual(snapshot(), once);
+
+  const edited = clone(app.routine);
+  edited.find(item => item.id === dayId).exercises.find(ex => ex.id === 'mon__lower_b_ex2').name = 'Horizontal Leg Press';
+  values.set('routine', JSON.stringify(edited));
+  upgrade();
+  assert.equal(app.routine.find(item => item.id === dayId).exercises.find(ex => ex.id === 'mon__lower_b_ex2').name, 'Horizontal Leg Press');
+});
+
+test('v42 backup restores upgrade v41 routines and preserve progressed Monday drafts', () => {
+  for (const restoreSettings of [false, true]) {
+    const {app, values, defaults, upgrade} = setup({v42: true});
+    const old = v41Routine(defaults);
+    app.routine = clone(old);
+    const incoming = app.initNewSession(app.activeDayIndex);
+    Object.assign(incoming.logs.mon__lower_b_ex2[0], { weight: 230, reps: 8, completed: true });
+    values.set('routine', JSON.stringify(defaults));
+    upgrade();
+    app.session = app.initNewSession(app.activeDayIndex);
+    app.saveCurrentSession();
+    const plan = app.prepareBackupImport({ version: '3.5', routine: old, history: [], sessions: [incoming] }, { restoreSettings });
+    assert.equal(app.applyBackupImport(plan), true);
+    const day = app.routine.find(item => item.id === dayId);
+    assert.equal(day.exercises.find(ex => ex.id === 'mon__lower_b_ex2').name, '45° Leg Press');
+    assert.equal(day.exercises.find(ex => ex.id === 'mon__lower_b_ex5').superset.leadWorking, true);
+    const imported = app.loadSession(app.routine.findIndex(item => item.id === dayId));
+    assert.equal(imported.logs.mon__lower_b_ex2[0].weight, 230);
+    assert.equal(imported.logs.mon__lower_b_ex2[0].completed, true);
+  }
+});
+
+test('v42 workout cards show superset cadence guidance and partner warm-up shortcut, and Routine Editor preserves leadWorking', () => {
+  const {app, defaults} = setup({v42: true});
+  app.routine = clone(defaults);
+  app.session = app.initNewSession(app.activeDayIndex);
+  const press = app.findExerciseById('mon__lower_b_ex2');
+  const calf = app.findExerciseById('mon__lower_b_ex5');
+
+  const pressHtml = app.renderExerciseCard(press, false);
+  const calfHtml = app.renderExerciseCard(calf, false);
+  assert.match(pressHtml, /45° Leg Press/);
+  assert.match(pressHtml, /Superset flow:/);
+  assert.match(calfHtml, /Starts working sets/);
+  assert.match(calfHtml, /superset-partner-warmup-btn" data-exid="mon__lower_b_ex2">Add 45° Leg Press warm-ups<\/button>/);
+
+  // Once 45° Leg Press warm-ups are added, the partner shortcut is replaced by the "After warm-ups" cue
+  app.revealWorkoutSet = () => {};
+  app.addWarmupSets(press.id);
+  const calfAfterWarmupAdd = app.renderExerciseCard(calf, false);
+  assert.doesNotMatch(calfAfterWarmupAdd, /superset-partner-warmup-btn/);
+  assert.match(calfAfterWarmupAdd, /After warm-ups:/);
+
+  // Editing 45° Leg Press in Routine Editor while keeping the same partner preserves leadWorking on Calf Press
+  assert.equal(app.saveRoutineExercise(dayId, press.id, {
+    name: press.name,
+    muscle: press.muscle,
+    sets: press.sets,
+    targetReps: press.targetReps,
+    restSeconds: press.restSeconds,
+    increment: press.increment,
+    isOptional: false,
+    partnerId: calf.id,
+    supersetRestSeconds: 90,
+    notes: press.notes
+  }), true);
+  assert.equal(app.findExerciseById(calf.id).superset.leadWorking, true);
+  assert.equal(app.findExerciseById(press.id).superset.leadWorking, undefined);
 });

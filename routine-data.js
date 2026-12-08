@@ -645,6 +645,7 @@ const DEFAULT_ROUTINE = [
     "id": "mon__lower_b",
     "abductionRestoreVersion": 1,
     "adductionSupersetVersion": 1,
+    "legPressSupersetFlowVersion": 1,
     "title": "Mon - Lower B",
     "tag": "Lower",
     "exercises": [
@@ -729,20 +730,20 @@ const DEFAULT_ROUTINE = [
       },
       {
         "id": "mon__lower_b_ex2",
-        "name": "Horizontal Leg Press",
+        "name": "45° Leg Press",
         "muscle": "Quads",
         "sets": 3,
         "targetReps": "6–8",
         "startingWeight": "180–230 lbs",
         "rest": "3 min",
-        "notes": "Feet placed low-to-mid and shoulder-width on platform; maximize knee flexion depth to target quads while keeping hips glued to the pad.",
-        "videoUrl": "https://www.youtube.com/results?search_query=Jeff+Nippard+leg+press+technique",
+        "notes": "45° leg press sled: feet placed low-to-mid and shoulder-width on platform; maximize knee flexion depth to target quads while keeping hips glued to the pad.",
+        "videoUrl": "https://www.youtube.com/results?search_query=45+degree+leg+press+technique",
         "isOptional": false,
         "superset": {
           "id": "lower_b_leg_press_calf",
           "tag": "2A",
-          "name": "Same-Machine Superset (Quads + Calves)",
-          "tip": "Alternate one set of each exercise. Rest 90 seconds after each set.",
+          "name": "Same-Machine Superset (45° Leg Press + Calves)",
+          "tip": "Do 45° Leg Press warm-ups first, then start working sets with Leg Press Calf Press before alternating 45° Leg Press and Calf Press. Rest 90 seconds after each set.",
           "rest": "90 sec",
           "restSeconds": 90
         },
@@ -757,16 +758,17 @@ const DEFAULT_ROUTINE = [
         "targetReps": "8–12",
         "startingWeight": "140–180 lbs",
         "rest": "2 min",
-        "notes": "Balls of feet on lower edge; achieve full ankle flexion stretch with a 2-second dead stop.",
+        "notes": "Balls of feet on lower edge of the 45° leg press platform; achieve full ankle flexion stretch with a 2-second dead stop.",
         "videoUrl": "https://www.youtube.com/results?search_query=Jeff+Nippard+calf+press+leg+press",
         "isOptional": false,
         "superset": {
           "id": "lower_b_leg_press_calf",
           "tag": "2B",
-          "name": "Same-Machine Superset (Quads + Calves)",
-          "tip": "Alternate one set of each exercise. Rest 90 seconds after each set.",
+          "name": "Same-Machine Superset (45° Leg Press + Calves)",
+          "tip": "Do 45° Leg Press warm-ups first, then start working sets with Leg Press Calf Press before alternating 45° Leg Press and Calf Press. Rest 90 seconds after each set.",
           "rest": "90 sec",
-          "restSeconds": 90
+          "restSeconds": 90,
+          "leadWorking": true
         },
         "increment": 10,
         "restSeconds": 120
@@ -991,6 +993,12 @@ const EXERCISE_SUBSTITUTIONS = {
     { name: "Cable Pull-Through", type: "Cable", muscle: "Glutes", targetReps: "10–12", notes: "Face away from low pulley; hinge hips back; snap hips forward to lockout.", videoUrl: "https://www.youtube.com/results?search_query=cable+pull+through" },
     { name: "45° Back Extension (Glute Focus)", type: "Machine", muscle: "Glutes", targetReps: "10–12", notes: "Turn toes out 30°; round upper back slightly to isolate glutes.", videoUrl: "https://www.youtube.com/results?search_query=45+degree+back+extension+for+glutes" }
   ],
+  "45° Leg Press": [
+    { name: "Horizontal Leg Press", type: "Machine", muscle: "Quads", targetReps: "6–8", notes: "Feet placed low-to-mid and shoulder-width on platform; maximize knee flexion depth to target quads while keeping hips glued to the pad.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+leg+press+technique" },
+    { name: "Hack Squat (or 45° Leg Press)", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Back glued to pad; descend under control; drive through midfoot.", videoUrl: "https://www.youtube.com/results?search_query=hack+squat" },
+    { name: "Smith Machine Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Feet slightly forward of bar; upright torso; smooth squat cadence.", videoUrl: "https://www.youtube.com/results?search_query=smith+machine+squat" },
+    { name: "Dumbbell Goblet Squat", type: "Dumbbell", muscle: "Quads / Glutes", targetReps: "10–12", notes: "Hold heavy DB at chest; keep chest proud; deep controlled squat.", videoUrl: "https://www.youtube.com/results?search_query=dumbbell+goblet+squat" }
+  ],
   "Horizontal Leg Press": [
     { name: "45° Leg Press", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–12", notes: "Feet shoulder-width on platform; lower sled to 90° knee angle.", videoUrl: "https://www.youtube.com/results?search_query=45+degree+leg+press" },
     { name: "Hack Squat (or 45° Leg Press)", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Back glued to pad; descend under control; drive through midfoot.", videoUrl: "https://www.youtube.com/results?search_query=hack+squat" },
@@ -1058,7 +1066,8 @@ const EXERCISE_ALIASES = {
   "Hack Squat (or Leg Press)": "Hack Squat (or 45° Leg Press)",
   "Standing Calf Raise": "Standing / Leg Press Calf Raise",
   "Cable Crunch": "Kneeling Cable Crunch",
-  "Machine Shoulder Press": "Machine Overhead Shoulder Press"
+  "Machine Shoulder Press": "Machine Overhead Shoulder Press",
+  "Horizontal Leg Press": "45° Leg Press"
 };
 
 if (typeof module !== "undefined") {

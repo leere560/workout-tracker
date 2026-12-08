@@ -198,11 +198,29 @@
     localStorage.setItem(this.storageKeys.exerciseNotes, JSON.stringify(this.exerciseNotes || {}));
   },
 
+  getExerciseNote(name) {
+    if (typeof name !== 'string' || !name.trim()) return '';
+    const notes = this.exerciseNotes || {};
+    if (typeof notes[name] === 'string' && notes[name]) return notes[name];
+    const names = typeof this.getEquivalentExerciseNames === 'function' ? this.getEquivalentExerciseNames(name) : [];
+    const match = names.find(alt => typeof notes[alt] === 'string' && notes[alt]);
+    return match ? notes[match] : '';
+  },
+
   loadExercisePreferences() {
     try {
       const data = JSON.parse(localStorage.getItem(this.storageKeys.exercisePreferences) || '{}');
       return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
     } catch (_) { return {}; }
+  },
+
+  getExercisePreference(name) {
+    if (typeof name !== 'string' || !name.trim()) return {};
+    const prefs = this.exercisePreferences || {};
+    if (prefs[name] && typeof prefs[name] === 'object') return prefs[name];
+    const names = typeof this.getEquivalentExerciseNames === 'function' ? this.getEquivalentExerciseNames(name) : [];
+    const match = names.find(alt => prefs[alt] && typeof prefs[alt] === 'object');
+    return match ? prefs[match] : {};
   },
 
   saveExercisePreferences() {
