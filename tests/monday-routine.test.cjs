@@ -46,7 +46,7 @@ function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) 
     document: {addEventListener() {}, getElementById: element, querySelector: () => ({click() {}}), body: {classList}},
     window: {}, setInterval: () => 1, clearInterval() {}, confirm: () => true, alert() {}});
   vm.runInContext(fs.readFileSync(path.join(root, 'routine-data.js'), 'utf8'), context);
-  if (!v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); const p = m.exercises.find(e => e.id === 'mon__lower_b_ex2'); const c = m.exercises.find(e => e.id === 'mon__lower_b_ex5'); if (p) p.name = 'Horizontal Leg Press'; if (c?.superset) delete c.superset.leadWorking; delete m.legPressSupersetFlowVersion; }`, context);
+  if (!v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); const p = m.exercises.find(e => e.id === 'mon__lower_b_ex2'); const c = m.exercises.find(e => e.id === 'mon__lower_b_ex5'); if (p) p.name = 'Horizontal Leg Press'; if (c?.superset) delete c.superset.leadWorking; delete m.legPressSupersetFlowVersion; const f = DEFAULT_ROUTINE.find(d => d.id === 'fri___lower_a'); const h = f?.exercises.find(e => e.id === 'fri___lower_a_ex1'); if (h) h.name = 'Hack Squat (or 45° Leg Press)'; delete f?.hackSquatClarifyVersion; }`, context);
   if (!v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises = m.exercises.filter(e => e.id !== MONDAY_HIP_ADDUCTION.id); delete m.adductionSupersetVersion; }`, context);
   if (!simplify && !real && !v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach((e,i) => {e.superset={id:'lower_b_leg_press_calf', tag:i?'2B':'2A', rest:'60 sec',restSeconds:60};}); }`, context);
   if ((simplify || real) && !v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach(e => {e.superset = null;}); }`, context);
@@ -58,6 +58,7 @@ function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) 
   if (simplify) app.prepareMondayRestoration = app.prepareMondaySimplification;
   if (!v38 && !v42) app.prepareMondayAdductionAndSuperset = routine => ({routine, writes: new Map()});
   if (!v42) app.prepareMondayLegPressAndSupersetFlow = routine => ({routine, writes: new Map()});
+  if (!v42) app.prepareFridayHackSquatClarification = routine => ({routine, writes: new Map()});
   const keys = ['routine', 'routineRev', 'history', 'lastWeights', 'machineSettings', 'equipmentSettings', 'exerciseNotes',
     'exercisePreferences', 'wakeLockEnabled', 'deloadActive', 'deloadStartDate', 'lastBackupTime', 'timerTargetEnd', 'timerTotalDuration'];
   app.storageKeys = Object.fromEntries(keys.map(key => [key, key]));

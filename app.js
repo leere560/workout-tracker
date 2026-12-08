@@ -1,5 +1,5 @@
 // Core controller & bootstrap for Machine Master Workout Tracker.
-const APP_BUILD_VERSION = 'Build v42';
+const APP_BUILD_VERSION = 'Build v43';
 
 class WorkoutApp {
   constructor() {
@@ -606,6 +606,14 @@ class WorkoutApp {
       if (button) button.disabled = value === null && !list[idx].completed;
       const prompt = row.querySelector('.baseline-prompt');
       if (prompt) prompt.hidden = value !== null;
+      const plateEl = row.querySelector('.plate-breakdown');
+      if (plateEl && typeof this.formatPlateBreakdown === 'function' && typeof this.getLoadConvention === 'function') {
+        const ex = this.findExerciseById(exId);
+        const name = list[idx].exerciseName || this.getEffectiveExerciseName(exId, ex);
+        const hint = this.formatPlateBreakdown(value, this.getLoadConvention(name));
+        plateEl.textContent = hint;
+        plateEl.hidden = !hint;
+      }
     });
     const warmup = this.exerciseListEl?.querySelector?.(`#card_${exId} .warmup-btn`);
     if (warmup) warmup.disabled = this.hasWarmupRamp(exId) || !this.getWarmupWorkingSet(exId);
@@ -771,6 +779,16 @@ class WorkoutApp {
     if (!this.saveSessionFlowChange(() => { set[field] = value; })) return false;
     const input = this.exerciseListEl?.querySelector?.(`.warmup-input[data-exid="${exId}"][data-warmupidx="${setIdx}"][data-field="${field}"]`);
     if (input && document.activeElement !== input) input.value = value ?? '';
+    if (field === 'weight') {
+      const plateEl = this.exerciseListEl?.querySelector?.(`.warmup-plate-breakdown[data-exid="${exId}"][data-warmupidx="${setIdx}"]`);
+      if (plateEl && typeof this.formatPlateBreakdown === 'function' && typeof this.getLoadConvention === 'function') {
+        const ex = this.findExerciseById(exId);
+        const name = set.exerciseName || this.getEffectiveExerciseName(exId, ex);
+        const hint = this.formatPlateBreakdown(value, this.getLoadConvention(name));
+        plateEl.textContent = hint;
+        plateEl.hidden = !hint;
+      }
+    }
     this.updateNowLiftingHUD();
     return true;
   }

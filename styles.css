@@ -685,6 +685,15 @@ button:disabled {
   color: var(--text-muted);
 }
 
+.plate-breakdown {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--accent-blue);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
 .exercise-heading-tools {
   display: flex;
   flex-wrap: wrap;

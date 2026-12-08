@@ -8,7 +8,7 @@
     const exercises = permanentDays.flatMap(day => day.exercises).filter(ex => !ex.isOptional);
     const normalSets = exercises.reduce((sum, ex) => sum + ex.sets, 0);
     const deloadSets = exercises.reduce((sum, ex) => sum + Math.max(2, Math.floor(ex.sets * .67)), 0);
-    const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v42';
+    const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v43';
     const reminder = typeof this.getBackupReminderInfo === 'function' ? this.getBackupReminderInfo() : { shouldRemind: false };
 
     this.routineEditorEl.innerHTML = `<div class="insights-page">
@@ -211,9 +211,12 @@
             </select>
           </div>
         </div>
-        <div class="form-group" id="editExSupersetRestWrap" ${currentPartner ? '' : 'hidden'}>
-          <label for="editExSupersetRest">Superset rest</label>
-          <select id="editExSupersetRest" class="form-control">${[60, 75, 90].map(sec => `<option value="${sec}" ${currentSsRest === sec ? 'selected' : ''}>${sec} sec</option>`).join('')}</select>
+        <div id="editExSupersetRestWrap" ${currentPartner ? '' : 'hidden'}>
+          <div class="form-group">
+            <label for="editExSupersetRest">Superset rest</label>
+            <select id="editExSupersetRest" class="form-control">${[60, 75, 90].map(sec => `<option value="${sec}" ${currentSsRest === sec ? 'selected' : ''}>${sec} sec</option>`).join('')}</select>
+          </div>
+          <label class="restore-settings-choice"><input type="checkbox" id="editExLeadWorking" ${existing?.superset?.leadWorking ? 'checked' : ''}> Start working sets with this exercise (partner warms up first)</label>
         </div>
         <label class="restore-settings-choice"><input type="checkbox" id="editExOptional" ${existing?.isOptional ? 'checked' : ''}> Mark as optional finisher</label>
         <div class="form-group">
@@ -244,6 +247,7 @@
         isOptional: Boolean(document.getElementById('editExOptional').checked),
         partnerId: partnerSelect?.value || '',
         supersetRestSeconds: Number(document.getElementById('editExSupersetRest')?.value || 60),
+        leadWorking: Boolean(document.getElementById('editExLeadWorking')?.checked),
         notes: document.getElementById('editExNotes').value
       });
       if (saved) this.closeModal(this.summaryModalEl);
@@ -323,12 +327,19 @@
         const ssId = oldSupersetId || `ss_${dayId}_${Date.now().toString(36)}`;
         const ssRest = Number(fields.supersetRestSeconds) || 60;
         const pos = day.exercises.findIndex(e => e.id === ex.id) + 1;
-        const defaultTip = `Alternate ${ex.name} and ${partner.name}. Rest ${ssRest} seconds after each set.`;
-        const existingTip = samePair ? (ex.superset?.tip || partner.superset?.tip) : '';
-        const tip = existingTip ? existingTip.replace(/\b\d+\s*seconds?\b/i, `${ssRest} seconds`) : defaultTip;
+        const prevExLead = samePair && Boolean(ex.superset?.leadWorking);
+        const prevPartnerLead = samePair && Boolean(partner.superset?.leadWorking);
+        const exLead = typeof fields.leadWorking === 'boolean' ? fields.leadWorking : prevExLead;
+        const partnerLead = exLead ? false : prevPartnerLead;
+        const leadChanged = exLead !== prevExLead || partnerLead !== prevPartnerLead;
+        const leadEx = exLead ? ex : partnerLead ? partner : null;
+        const warmupEx = leadEx ? (leadEx.id === ex.id ? partner : ex) : null;
+        const generatedTip = leadEx
+          ? `Do ${warmupEx.name} warm-ups first, then start working sets with ${leadEx.name} before alternating ${warmupEx.name} and ${leadEx.name}. Rest ${ssRest} seconds after each set.`
+          : `Alternate ${ex.name} and ${partner.name}. Rest ${ssRest} seconds after each set.`;
+        const existingTip = samePair && !leadChanged ? (ex.superset?.tip || partner.superset?.tip) : '';
+        const tip = existingTip ? existingTip.replace(/\b\d+\s*seconds?\b/i, `${ssRest} seconds`) : generatedTip;
         const ssName = samePair && ex.superset?.name ? ex.superset.name : `${ex.name} + ${partner.name}`;
-        const exLead = samePair && Boolean(ex.superset?.leadWorking);
-        const partnerLead = samePair && Boolean(partner.superset?.leadWorking);
         const exTag = samePair && ex.superset?.tag ? ex.superset.tag : `${pos}A`;
         const partnerTag = samePair && partner.superset?.tag ? partner.superset.tag : `${pos}B`;
         ex.superset = { id: ssId, tag: exTag, name: ssName, tip, rest: `${ssRest} sec`, restSeconds: ssRest, ...(exLead ? { leadWorking: true } : {}) };

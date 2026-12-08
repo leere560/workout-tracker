@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '23',
+  CURRENT_ROUTINE_REV: '24',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -34,8 +34,10 @@
     const adductionWrites = new Map([...restoredWrites, ...adduction.writes]);
     const legPressFlow = this.prepareMondayLegPressAndSupersetFlow(adduction.routine, this.storageOverlay(adductionWrites, storage), options);
     const legPressWrites = new Map([...adductionWrites, ...legPressFlow.writes]);
-    const combo = this.prepareOneTimeSundayCombo(legPressFlow.routine, this.storageOverlay(legPressWrites, storage));
-    return { routine: combo.routine, writes: new Map([...legPressWrites, ...combo.writes]) };
+    const fridayHack = this.prepareFridayHackSquatClarification(legPressFlow.routine, this.storageOverlay(legPressWrites, storage), options);
+    const fridayWrites = new Map([...legPressWrites, ...fridayHack.writes]);
+    const combo = this.prepareOneTimeSundayCombo(fridayHack.routine, this.storageOverlay(fridayWrites, storage));
+    return { routine: combo.routine, writes: new Map([...fridayWrites, ...combo.writes]) };
   },
 
   isOneTimeWorkoutCompleted(dayId, storage = localStorage) {
@@ -66,16 +68,23 @@
   prepareOneTimeSundayCombo(routine, storage = localStorage) {
     const updated = JSON.parse(JSON.stringify(routine)), writes = new Map();
     if (typeof ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO === 'undefined') return { routine: updated, writes };
-    const baseIds = ['wed___upper_a', 'fri___lower_a', 'sat___upper_b', 'sun___db_arms', 'mon__lower_b'];
-    if (!baseIds.every(id => updated.some(d => d.id === id))) return { routine: updated, writes };
     const comboId = ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO.id;
+    if (!updated.some(d => d.id === comboId)) return { routine: updated, writes };
     if (this.isOneTimeWorkoutCompleted(comboId, storage)) {
       return { routine: updated.filter(d => d.id !== comboId), writes };
     }
-    if (!updated.some(d => d.id === comboId)) {
-      updated.push(this.buildOneTimeSundayComboDay(updated));
+    // Retire unused legacy auto-provisioned combo days while keeping any in-progress or reopened session intact.
+    let activeSession = null;
+    try {
+      const raw = storage?.getItem?.(this.getSessionKey(comboId));
+      if (raw) activeSession = JSON.parse(raw);
+    } catch (_) {}
+    const staged = Object.assign(Object.create(this), { routine: updated });
+    if (activeSession?.dayId === comboId && staged.hasSessionProgress(activeSession)) {
+      return { routine: updated, writes };
     }
-    return { routine: updated, writes };
+    writes.set(this.getSessionKey(comboId), null);
+    return { routine: updated.filter(d => d.id !== comboId), writes };
   },
 
   prepareMondayRoutineUpgrade(routine, storage = localStorage) {
@@ -300,6 +309,42 @@
           if (!row.exerciseName || row.exerciseName === 'Horizontal Leg Press') row.exerciseName = press.name;
         });
         draft.initialLogs[press.id] = JSON.parse(JSON.stringify(draft.logs[press.id]));
+        if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+      }
+    }
+    return { routine: updated, writes };
+  },
+
+  prepareFridayHackSquatClarification(routine, storage = localStorage, options = {}) {
+    const updated = JSON.parse(JSON.stringify(routine)), writes = new Map();
+    const day = updated.find(item => item.id === 'fri___lower_a');
+    if (!day) return { routine: updated, writes };
+    if (options.fastStartup && day.hackSquatClarifyVersion === 1) return { routine: updated, writes };
+    const legacyNames = ['Hack Squat (or 45° Leg Press)', 'Hack Squat (or Leg Press)'];
+    let renamed = false;
+    if (day.hackSquatClarifyVersion !== 1) {
+      const ex = day.exercises.find(item => item.id === 'fri___lower_a_ex1');
+      if (ex && legacyNames.includes(ex.name)) {
+        ex.name = 'Hack Squat';
+        renamed = true;
+      }
+      day.hackSquatClarifyVersion = 1;
+    }
+    const ex = day.exercises.find(item => item.id === 'fri___lower_a_ex1');
+    if (ex && (renamed || ex.name === 'Hack Squat')) {
+      const staged = Object.assign(Object.create(this), { routine: updated });
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i), retained = key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_');
+        if (!(retained || key === this.storageKeys.legacyCurrentSession || key.startsWith(this.storageKeys.currentSessionPrefix))) continue;
+        let draft; try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
+        if (draft?.dayId !== day.id || !Array.isArray(draft.logs?.[ex.id])) continue;
+        const untouched = !retained && draft.initialLogs && !staged.hasSessionProgress(draft) && !draft.swaps?.[ex.id];
+        if (!untouched) continue;
+        const before = JSON.stringify(draft);
+        draft.logs[ex.id].forEach(row => {
+          if (!row.exerciseName || legacyNames.includes(row.exerciseName)) row.exerciseName = ex.name;
+        });
+        draft.initialLogs[ex.id] = JSON.parse(JSON.stringify(draft.logs[ex.id]));
         if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
       }
     }

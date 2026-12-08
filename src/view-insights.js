@@ -206,9 +206,17 @@
       volume: Boolean(this.analyticsContentEl.querySelector?.('#weeklyVolumeDetails')?.open),
       totals: Boolean(this.analyticsContentEl.querySelector?.('#volumeTotalsDetails')?.open)
     };
+    const canonicalize = name => typeof this.getCanonicalExerciseName === 'function' ? this.getCanonicalExerciseName(name) : name;
     const sortedHistory = [...this.history].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const names = [...new Set([...this.getAllUniqueExercises().map(ex => ex.name), ...sortedHistory.flatMap(h => Object.keys(h.exercises || {}))])];
-    if (!this.selectedProgressExercise || !names.includes(this.selectedProgressExercise)) this.selectedProgressExercise = Object.keys(sortedHistory[0]?.exercises || {})[0] || names[0] || null;
+    const names = [...new Set([
+      ...this.getAllUniqueExercises().map(ex => canonicalize(ex.name)),
+      ...sortedHistory.flatMap(h => Object.keys(h.exercises || {}).map(canonicalize))
+    ])];
+    if (this.selectedProgressExercise) this.selectedProgressExercise = canonicalize(this.selectedProgressExercise);
+    if (!this.selectedProgressExercise || !names.includes(this.selectedProgressExercise)) {
+      const latestFirst = Object.keys(sortedHistory[0]?.exercises || {})[0];
+      this.selectedProgressExercise = (latestFirst && canonicalize(latestFirst)) || names[0] || null;
+    }
     const exHistory = this.selectedProgressExercise ? this.getExerciseHistoryOverTime(this.selectedProgressExercise) : [];
     const pr = this.selectedProgressExercise ? this.getPersonalRecord(this.selectedProgressExercise) : { maxWeight: 0, max1RM: 0 };
     const recent = sortedHistory.slice(0, 7).reverse();

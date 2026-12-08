@@ -6,20 +6,21 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
-test('the program is preserved except the explicitly approved Monday revision', () => {
+test('the program is preserved except the explicitly approved revisions', () => {
   const routine = vm.runInNewContext(read('routine-data.js') + '; DEFAULT_ROUTINE;');
   const actual = routine.map(d => ({ id: d.id, title: d.title, exercises: d.exercises.map(e => ({
     id: e.id, name: e.name, sets: e.sets, targetReps: e.targetReps
   })) }));
   const expected = JSON.parse(read('tests/fixtures/original-program.json'));
   const changes = {
+    fri___lower_a_ex1: {name: 'Hack Squat'},
     mon__lower_b_ex_hip_thrust: {name: '45-Degree Back Extension', sets: 3, targetReps: '10–12'},
     mon__lower_b_ex2: {name: '45° Leg Press'},
     mon__lower_b_ex_back_ext: {name: 'Seated Hip Abduction', sets: 2, targetReps: '12–20'},
     mon__lower_b_ex6: {name: 'Machine Crunch', sets: 3, targetReps: '10–12'}
   };
+  expected.forEach(day => day.exercises.forEach(ex => Object.assign(ex, changes[ex.id] || {})));
   const monday = expected.find(day => day.id === 'mon__lower_b');
-  monday.exercises.forEach(ex => Object.assign(ex, changes[ex.id] || {}));
   monday.exercises.splice(5, 0, {id: 'mon__lower_b_ex_adduction', name: 'Seated Hip Adduction', sets: 2, targetReps: '12–20'});
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
 });

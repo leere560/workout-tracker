@@ -174,11 +174,16 @@ test('working set completion requires positive whole reps and valid load while p
  app.updateSetWeight(ex.id,0,0);app.toggleSetCompletion(ex.id,0);assert.equal(first().completed,true);
 });
 
-test('one-time Sunday Upper B + Arms combo provisions, completes with optional finishers, cleans itself up, and reopens',()=>{
+test('retired one-time Sunday combo is not auto-provisioned, but existing/reopened combo sessions still complete and reopen cleanly',()=>{
  const {app,values,advance}=setup();
  advance(5 * 86400000); // 2026-10-20 -> Sunday 2026-10-25
  const baselineVolume = app.calculateWeeklyVolume().planned;
  app.routine = app.loadRoutine();
+ assert.equal(app.routine.some(d => d.id === 'sun__upper_b_arms_combo_onetime'), false);
+
+ // Manually stage an active one-time Sunday combo (e.g., reopened or pre-existing active session)
+ const comboDay = app.buildOneTimeSundayComboDay(app.routine);
+ app.routine.push(comboDay);
  const comboIndex = app.routine.findIndex(d => d.id === 'sun__upper_b_arms_combo_onetime');
  assert.equal(comboIndex, 5);
  const combo = app.routine[comboIndex];

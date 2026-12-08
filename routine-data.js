@@ -369,12 +369,13 @@ const DEFAULT_ROUTINE = [
   },
   {
     "id": "fri___lower_a",
+    "hackSquatClarifyVersion": 1,
     "title": "Fri - Lower A",
     "tag": "Lower",
     "exercises": [
       {
         "id": "fri___lower_a_ex1",
-        "name": "Hack Squat (or 45° Leg Press)",
+        "name": "Hack Squat",
         "muscle": "Quads",
         "sets": 3,
         "targetReps": "6–8",
@@ -903,7 +904,7 @@ const EXERCISE_SUBSTITUTIONS = {
     { name: "Swiss Ball / Slider Leg Curl", type: "Bodyweight", muscle: "Hamstrings", targetReps: "10–15", notes: "Bridge hips and curl heels toward glutes.", videoUrl: "https://www.youtube.com/results?search_query=swiss+ball+leg+curl" }
   ],
   "Leg Press": [
-    { name: "Hack Squat (or 45° Leg Press)", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–12", notes: "Shoulders snug against pads; descent to parallel.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+hack+squat" },
+    { name: "Hack Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–12", notes: "Shoulders snug against pads; descent to parallel.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+hack+squat" },
     { name: "Smith Machine Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Bar on upper traps; feet slightly forward; deep squat.", videoUrl: "https://www.youtube.com/results?search_query=smith+machine+squat" },
     { name: "Dumbbell Goblet Squat", type: "Dumbbell", muscle: "Quads / Glutes", targetReps: "10–12", notes: "Hold heavy dumbbell at chest; controlled reps.", videoUrl: "https://www.youtube.com/results?search_query=dumbbell+goblet+squat" }
   ],
@@ -916,7 +917,7 @@ const EXERCISE_SUBSTITUTIONS = {
     { name: "Machine Reverse Pec Deck / Rear Delt", type: "Machine", muscle: "Shoulders", targetReps: "10–12", notes: "Chest flat against pad; pull handles back horizontally in line with shoulders.", videoUrl: "https://www.youtube.com/results?search_query=reverse+pec+deck" },
     { name: "Incline Prone DB Row to Chest", type: "Dumbbell", muscle: "Shoulders / Upper Back", targetReps: "10–12", notes: "Chest down on 30° incline; flare elbows 70° pulling to chest line.", videoUrl: "https://www.youtube.com/results?search_query=incline+rear+delt+row" }
   ],
-  "Hack Squat (or 45° Leg Press)": [
+  "Hack Squat": [
     { name: "45° Leg Press", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–12", notes: "Feet shoulder-width on lower platform; depth to 90° knee angle.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+leg+press" },
     { name: "Smith Machine Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Feet slightly in front of bar; upright torso; deep knee flexion.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+smith+machine+squat" },
     { name: "Dumbbell Goblet Squat (Heels Elevated)", type: "Dumbbell", muscle: "Quads / Glutes", targetReps: "10–12", notes: "Heavy DB held at chest; heels on 5lb plates; squat between knees with control.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+goblet+squat" }
@@ -995,13 +996,13 @@ const EXERCISE_SUBSTITUTIONS = {
   ],
   "45° Leg Press": [
     { name: "Horizontal Leg Press", type: "Machine", muscle: "Quads", targetReps: "6–8", notes: "Feet placed low-to-mid and shoulder-width on platform; maximize knee flexion depth to target quads while keeping hips glued to the pad.", videoUrl: "https://www.youtube.com/results?search_query=Jeff+Nippard+leg+press+technique" },
-    { name: "Hack Squat (or 45° Leg Press)", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Back glued to pad; descend under control; drive through midfoot.", videoUrl: "https://www.youtube.com/results?search_query=hack+squat" },
+    { name: "Hack Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Back glued to pad; descend under control; drive through midfoot.", videoUrl: "https://www.youtube.com/results?search_query=hack+squat" },
     { name: "Smith Machine Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Feet slightly forward of bar; upright torso; smooth squat cadence.", videoUrl: "https://www.youtube.com/results?search_query=smith+machine+squat" },
     { name: "Dumbbell Goblet Squat", type: "Dumbbell", muscle: "Quads / Glutes", targetReps: "10–12", notes: "Hold heavy DB at chest; keep chest proud; deep controlled squat.", videoUrl: "https://www.youtube.com/results?search_query=dumbbell+goblet+squat" }
   ],
   "Horizontal Leg Press": [
     { name: "45° Leg Press", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–12", notes: "Feet shoulder-width on platform; lower sled to 90° knee angle.", videoUrl: "https://www.youtube.com/results?search_query=45+degree+leg+press" },
-    { name: "Hack Squat (or 45° Leg Press)", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Back glued to pad; descend under control; drive through midfoot.", videoUrl: "https://www.youtube.com/results?search_query=hack+squat" },
+    { name: "Hack Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Back glued to pad; descend under control; drive through midfoot.", videoUrl: "https://www.youtube.com/results?search_query=hack+squat" },
     { name: "Dumbbell Goblet Squat", type: "Dumbbell", muscle: "Quads / Glutes", targetReps: "10–12", notes: "Hold heavy DB at chest; keep chest proud; deep controlled squat.", videoUrl: "https://www.youtube.com/results?search_query=dumbbell+goblet+squat" },
     { name: "Smith Machine Squat", type: "Machine", muscle: "Quads / Glutes", targetReps: "8–10", notes: "Feet slightly forward of bar; upright torso; smooth squat cadence.", videoUrl: "https://www.youtube.com/results?search_query=smith+machine+squat" }
   ],
@@ -1058,12 +1059,12 @@ const EXERCISE_ALIASES = {
   "Standing Calf Raise Machine": "Standing / Leg Press Calf Raise",
   "Seated Calf Raise Machine": "Seated Calf Raise",
   "Cable Face Pull": "Cable Face Pull (Rear Delts & Posture)",
-  "Hack Squat Machine": "Hack Squat (or 45° Leg Press)",
-  "Hack Squat": "Hack Squat (or 45° Leg Press)",
+  "Hack Squat Machine": "Hack Squat",
+  "Hack Squat (or 45° Leg Press)": "Hack Squat",
   "Standing Overhead DB Press": "Standing Dumbbell Overhead Press",
   "Cable Bayian / Behind-the-Back Curl": "Cable Bayesian / Behind-the-Back Curl",
   "Incline / Bayonet Cable Curl": "Incline / Bayesian Cable Curl",
-  "Hack Squat (or Leg Press)": "Hack Squat (or 45° Leg Press)",
+  "Hack Squat (or Leg Press)": "Hack Squat",
   "Standing Calf Raise": "Standing / Leg Press Calf Raise",
   "Cable Crunch": "Kneeling Cable Crunch",
   "Machine Shoulder Press": "Machine Overhead Shoulder Press",

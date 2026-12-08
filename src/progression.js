@@ -66,6 +66,39 @@
     return 5;
   },
 
+  getLoadConvention(name) {
+    const pref = typeof this.getExercisePreference === 'function'
+      ? this.getExercisePreference(name)
+      : (this.exercisePreferences || {})[name] || {};
+    if (pref.loadConvention) return pref.loadConvention;
+    if (/smith|45°\s*leg press|45-degree\s*leg press|leg press calf press|hack squat/i.test(name || '')) return 'plates-only';
+    if (/dumbbell|\bdb\b/i.test(name || '')) return /overhead.*extension|goblet/i.test(name || '') ? 'total' : 'per-hand';
+    return 'total';
+  },
+
+  formatPlateBreakdown(weight, convention) {
+    if (convention !== 'plates-only') return '';
+    const total = Number(weight);
+    if (!Number.isFinite(total) || total <= 0) return '';
+    const perSide = Math.round((total / 2) * 100) / 100;
+    const formatNum = n => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+    const plates = [45, 25, 10, 5, 2.5, 1.25];
+    let rem = perSide;
+    const parts = [];
+    for (const plate of plates) {
+      const count = Math.floor((rem + 1e-6) / plate);
+      if (count > 0) {
+        parts.push({ plate, count });
+        rem = Math.round((rem - count * plate) * 100) / 100;
+      }
+    }
+    if (rem > 0.01 || !parts.length) return `${formatNum(perSide)}/side`;
+    const breakdown = parts.length === 1 && parts[0].count === 1
+      ? `1×${formatNum(parts[0].plate)}`
+      : parts.map(({ plate, count }) => (count > 1 ? `${count}×${formatNum(plate)}` : formatNum(plate))).join(' + ');
+    return `${formatNum(perSide)}/side · ${breakdown}`;
+  },
+
   getMinTargetReps(targetRepsStr) {
     if (!targetRepsStr) return 8;
     const matches = String(targetRepsStr).match(/\d+/g);
