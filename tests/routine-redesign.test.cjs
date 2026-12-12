@@ -54,7 +54,7 @@ test('Editing exercises, moving pairs and previewing weekly impact do not save u
   const day = app.routineEdit.day;
   assert.deepEqual(Array.from(day.exercises.slice(0, 4), ex => ex.id), [back.id, curl.id, press.id, calf.id]);
   const html = app.routineDayPreview(day);
-  assert.match(html, /89 → 90/);
+  assert.match(html, /93 → 94/);
   assert.match(html, /Hamstrings<\/span><b>10 → 11/);
   assert.equal(app.commitRoutineEdit(), false);
   assert.deepEqual([...store], before);

@@ -24,6 +24,10 @@ test('the program is preserved except the explicitly approved revisions', () => 
     mon__lower_b_ex6: {name: 'Machine Crunch', sets: 3, targetReps: '10–12'}
   };
   expected.forEach(day => day.exercises.forEach(ex => Object.assign(ex, changes[ex.id] || {})));
+  const friday = expected.find(day => day.id === 'fri___lower_a');
+  friday.exercises.splice(4, 0,
+    {id: 'fri___lower_a_ex_abduction', name: 'Seated Hip Abduction', sets: 2, targetReps: '12–20'},
+    {id: 'fri___lower_a_ex_adduction', name: 'Seated Hip Adduction', sets: 2, targetReps: '12–20'});
   const monday = expected.find(day => day.id === 'mon__lower_b');
   monday.exercises.splice(5, 0, {id: 'mon__lower_b_ex_adduction', name: 'Seated Hip Adduction', sets: 2, targetReps: '12–20'});
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);

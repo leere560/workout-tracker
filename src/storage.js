@@ -33,7 +33,7 @@
     routine ||= JSON.parse(JSON.stringify(DEFAULT_ROUTINE));
     routine = this.normalizeRoutineData(routine);
     const fastStartup = saved !== null && rev === this.CURRENT_ROUTINE_REV;
-    const repair = this.prepareRoutineUpgrade(routine, localStorage, { fastStartup, upgradeDefaults: !fastStartup });
+    const repair = this.prepareRoutineUpgrade(routine, localStorage, { fastStartup, upgradeDefaults: Number(rev || 0) < 25 });
     const serialized = JSON.stringify(repair.routine);
     if (fastStartup && repair.writes.size === 0 && serialized === saved) {
       this.equipmentRepairFailed = false;
@@ -271,7 +271,7 @@
           if (typeof parsed.deload !== 'boolean') parsed.deload = Boolean(this.deloadActive);
           parsed.id ||= `s_${day.id}_${parsed.startTime || Date.now()}`;
           this.reconcileMondaySession(parsed, day, { preserve: !untouched });
-          return this.normalizeSessionFlow(parsed, day);
+          return this.normalizeSessionFlow(parsed, day, { refreshTargets: untouched });
         }
       } catch (e) { console.error(e); }
     }
@@ -356,6 +356,7 @@
     if (!day) return session;
     const sourceDay = sourceRoutine?.find(day => day.id === session.dayId);
     const targets = Object.assign(Object.create(this), state, { routine, session, deloadActive: Boolean(session.deload) });
+    if (day.id === 'fri___lower_a') targets.ensureHipMachineRows(session, day);
     const untouched = !preserveDraft && session.initialLogs && !targets.hasSessionProgress(session);
     targets.reconcileMondaySession(session, day, { preserve: !untouched });
     day.exercises.forEach(ex => {

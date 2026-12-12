@@ -265,8 +265,8 @@
       Object.keys(session.swaps || {}).length);
   },
 
-  normalizeSessionFlow(session, day = this.routine.find(day => day.id === session.dayId)) {
-    this.ensureMondayAbductionRows(session, day);
+  normalizeSessionFlow(session, day = this.routine.find(day => day.id === session.dayId), options = {}) {
+    this.ensureHipMachineRows(session, day, options);
     const ids = day?.exercises.map(ex => ex.id) || [];
     const order = Array.isArray(session.exerciseOrder) ? session.exerciseOrder : [];
     session.exerciseOrder = [...new Set([...order.filter(id => ids.includes(id)), ...ids])];

@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '25',
+  CURRENT_ROUTINE_REV: '26',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -38,7 +38,16 @@
     const combo = this.prepareOneTimeSundayCombo(fridayHack.routine, this.storageOverlay(fridayWrites, storage));
     const legacyWrites = new Map([...fridayWrites, ...combo.writes]);
     const defaults = this.prepareLiftLogDefaults(combo.routine, this.storageOverlay(legacyWrites, storage), options);
-    return { routine: defaults.routine, writes: new Map([...legacyWrites, ...defaults.writes]) };
+    const writes = new Map([...legacyWrites, ...defaults.writes]);
+    this.prepareFridayHipWork(defaults.routine, this.storageOverlay(writes, storage), writes, options);
+    return { routine: defaults.routine, writes };
+  },
+
+  prepareFridayHipWork(routine, storage, writes, options) {
+    const day = routine.find(item => item.id === 'fri___lower_a');
+    if (!day || (options.fastStartup && day.fridayHipVersion === 1)) return;
+    addFridayHipExercises(day);
+    this.stageHipMachineDrafts(routine, day, storage, writes);
   },
 
   isOneTimeWorkoutCompleted(dayId, storage = localStorage) {
@@ -203,16 +212,7 @@
       day.exercises.splice(crunchIndex < 0 ? day.exercises.length : crunchIndex, 0, JSON.parse(JSON.stringify(RETIRED_MONDAY_ABDUCTION)));
     }
     day.abductionRestoreVersion = 1;
-    const staged = Object.assign(Object.create(this), { routine: updated });
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i), retained = key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_');
-      if (!(retained || key === this.storageKeys.legacyCurrentSession || key.startsWith(this.storageKeys.currentSessionPrefix))) continue;
-      let draft; try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
-      if (draft?.dayId !== day.id || !draft.logs) continue;
-      const before = JSON.stringify(draft);
-      staged.ensureMondayAbductionRows(draft, day);
-      if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
-    }
+    this.stageHipMachineDrafts(updated, day, storage, writes);
     return { routine: updated, writes };
   },
 
@@ -235,16 +235,7 @@
       }
       day.adductionSupersetVersion = 1;
     }
-    const staged = Object.assign(Object.create(this), { routine: updated });
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i), retained = key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_');
-      if (!(retained || key === this.storageKeys.legacyCurrentSession || key.startsWith(this.storageKeys.currentSessionPrefix))) continue;
-      let draft; try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
-      if (draft?.dayId !== day.id || !draft.logs) continue;
-      const before = JSON.stringify(draft);
-      staged.ensureMondayAbductionRows(draft, day);
-      if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
-    }
+    this.stageHipMachineDrafts(updated, day, storage, writes);
     return { routine: updated, writes };
   },
 
@@ -352,9 +343,23 @@
     return { routine: updated, writes };
   },
 
-  ensureMondayAbductionRows(session, day) {
-    if (day?.id !== 'mon__lower_b' || !session?.logs) return session;
-    const slotIds = [
+  stageHipMachineDrafts(updated, day, storage, writes) {
+    const staged = Object.assign(Object.create(this), { routine: updated });
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i), retained = key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_');
+      if (!(retained || key === this.storageKeys.legacyCurrentSession || key.startsWith(this.storageKeys.currentSessionPrefix))) continue;
+      let draft; try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
+      if (draft?.dayId !== day.id || !draft.logs) continue;
+      const before = JSON.stringify(draft);
+      staged.ensureHipMachineRows(draft, day);
+      if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+    }
+  },
+
+  ensureHipMachineRows(session, day, { refreshTargets = false } = {}) {
+    const friday = day?.id === 'fri___lower_a';
+    if ((!friday && day?.id !== 'mon__lower_b') || !session?.logs) return session;
+    const slotIds = friday ? FRIDAY_HIP_EXERCISES.map(ex => ex.id) : [
       ...(typeof RETIRED_MONDAY_ABDUCTION !== 'undefined' ? [RETIRED_MONDAY_ABDUCTION.id] : []),
       ...(typeof MONDAY_HIP_ADDUCTION !== 'undefined' ? [MONDAY_HIP_ADDUCTION.id] : [])
     ];
@@ -372,9 +377,14 @@
           };
         });
         if (session.initialLogs) session.initialLogs[ex.id] = JSON.parse(JSON.stringify(session.logs[ex.id]));
+      } else if (refreshTargets && ['Seated Hip Abduction', 'Seated Hip Adduction'].includes(ex.name) &&
+          Date.parse(this.getPreviousExercisePerformance(ex.name)?.date) > Date.parse(session.createdAt)) {
+        // A fresh session cached after finishing this day may predate the other leg day.
+        const targets = Object.assign(Object.create(this), { session, deloadActive: Boolean(session.deload) });
+        targets.reconcileProgramSlot(session, ex, ex);
       }
       if (Array.isArray(session.exerciseOrder) && !session.exerciseOrder.includes(ex.id)) {
-        const index = session.exerciseOrder.indexOf('mon__lower_b_ex6');
+        const index = session.exerciseOrder.indexOf(friday ? 'fri___lower_a_ex5' : 'mon__lower_b_ex6');
         session.exerciseOrder.splice(index < 0 ? session.exerciseOrder.length : index, 0, ex.id);
       }
     }

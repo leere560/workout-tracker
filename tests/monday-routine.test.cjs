@@ -55,7 +55,8 @@ function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) 
   loadApp(context);
   const defaults = vm.runInContext('JSON.parse(JSON.stringify(DEFAULT_ROUTINE))', context);
   const app = Object.create(context.App.prototype);
-  // These fixtures predate the v46 program update.
+  // These fixtures predate the v46 and v48 program updates.
+  app.prepareFridayHipWork = () => {};
   app.prepareLiftLogDefaults = routine => ({routine, writes: new Map()});
   // Keep historical v36/v37/v38 regressions on their respective stages.
   if (simplify) app.prepareMondayRestoration = app.prepareMondaySimplification;

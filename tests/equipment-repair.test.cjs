@@ -29,7 +29,7 @@ test('repair restores only the two known Saturday equipment defaults and preserv
   app.routine[2].exercises[0].sets=4;app.routine[2].exercises[0].targetReps='5–9';values.set('routine',JSON.stringify(app.routine));
   app.routine=app.loadRoutine();const [incline,,overhead]=app.routine[2].exercises;
   assert.equal(incline.name,defaults[2].exercises[0].name);assert.equal(overhead.name,defaults[2].exercises[2].name);
-  assert.equal(incline.sets,4);assert.equal(incline.targetReps,'5–9');assert.equal(incline.restSeconds,180);assert.equal(values.get('rev'),'25');
+  assert.equal(incline.sets,4);assert.equal(incline.targetReps,'5–9');assert.equal(incline.restSeconds,180);assert.equal(values.get('rev'),app.CURRENT_ROUTINE_REV);
   assert.deepEqual(clone(app.routine[3]),before[3]);assert.deepEqual(clone(app.routine[2].exercises[1]),before[2].exercises[1]);
   assert.ok(incline.equipmentAlternatives.some(ex=>ex.name==='Smith Machine Incline Press (30°)'));
   const once=JSON.stringify(app.routine);app.routine=app.loadRoutine();assert.equal(JSON.stringify(app.routine),once);

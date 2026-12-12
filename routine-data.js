@@ -1095,6 +1095,25 @@ const DEFAULT_ROUTINE = V45_ROUTINE.map(day => ({
   })
 }));
 
+// Separate slots, shared equipment names. The retired Monday back-extension
+// metadata must never be inherited by Friday's abduction machine.
+const FRIDAY_HIP_EXERCISES = [RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION].map(
+  ({ mondayRevision, previousExercise, equipmentAlternatives, ...exercise }, i) => ({
+    ...exercise, id: i === 0 ? 'fri___lower_a_ex_abduction' : 'fri___lower_a_ex_adduction'
+  })
+);
+
+function addFridayHipExercises(day) {
+  if (!day || day.id !== 'fri___lower_a' || day.fridayHipVersion === 1) return;
+  const missing = FRIDAY_HIP_EXERCISES.filter(ex => !day.exercises.some(item =>
+    item.id === ex.id || item.name.trim().toLowerCase() === ex.name.toLowerCase()));
+  const crunch = day.exercises.findIndex(ex => ex.id === 'fri___lower_a_ex5');
+  day.exercises.splice(crunch < 0 ? day.exercises.length : crunch, 0, ...missing.map(ex => ({ ...ex })));
+  day.fridayHipVersion = 1;
+}
+
+addFridayHipExercises(DEFAULT_ROUTINE.find(day => day.id === 'fri___lower_a'));
+
 if (typeof module !== "undefined") {
   module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION };
 }

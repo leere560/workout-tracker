@@ -450,3 +450,93 @@ test('a second restore does not attach the previous machine load to a dumbbell p
   assert.ok(repaired.logs[ex.id].every(row => row.exerciseName === ex.name && row.weight === null && row.needsBaseline));
   assert.equal(app.hasSessionProgress(repaired), false);
 });
+
+function beforeFridayHipWork() {
+  const fixture = setup();
+  const {app, values} = fixture;
+  const friday = app.routine[1];
+  delete friday.fridayHipVersion;
+  friday.exercises.splice(4, 2);
+  values.set('routine', JSON.stringify(app.routine));
+  values.set('routineRev', '25');
+  return fixture;
+}
+
+test('Friday hip work upgrades live and recovery drafts atomically without touching prior sets', () => {
+  const {app, values, draft, snapshot, failOnce} = beforeFridayHipWork();
+  const current = draft('active-friday', 1, 180);
+  current.logs.fri___lower_a_ex4[0].skipped = true;
+  const entries = [[app.getSessionKey(current.dayId), current], ['gym_saved_draft_old', draft('old', 1, 160)]];
+  for (const [key, session] of entries) values.set(key, JSON.stringify(session));
+  const before = snapshot();
+  failOnce('routineRev');
+  assert.equal(app.loadRoutine()[1].exercises.length, 5);
+  assert.deepEqual(snapshot(), before);
+  app.routine = app.loadRoutine();
+  const friday = app.routine[1], monday = app.routine[4];
+  assert.equal(app.getWorkingSetCounts(app.initNewSession(4)).total, 20);
+  assert.deepEqual(Array.from(friday.exercises.slice(4), ex => ex.name),
+    ['Seated Hip Abduction', 'Seated Hip Adduction', 'Kneeling Cable Crunch']);
+  for (const ex of friday.exercises.slice(4, 6)) {
+    const other = monday.exercises.find(item => item.name === ex.name);
+    assert.notEqual(ex.id, other.id);
+    assert.equal(ex.sets + other.sets, 4);
+    assert.deepEqual([ex.sets, ex.targetReps, ex.restSeconds, ex.superset], [2, '12–20', 120, null]);
+    assert.equal(ex.previousExercise, undefined);
+  }
+  for (const [key, prior] of entries) {
+    const upgraded = JSON.parse(values.get(key));
+    assert.equal(app.getWorkingSetCounts(upgraded).total, 22);
+    assert.deepEqual(upgraded.exerciseOrder, Array.from(friday.exercises, ex => ex.id));
+    assert.equal(upgraded.id, prior.id);
+    for (const id of Object.keys(prior.logs)) assert.deepEqual(upgraded.logs[id], clone(prior.logs[id]));
+    for (const ex of friday.exercises.slice(4, 6)) assert.deepEqual(upgraded.logs[ex.id], upgraded.initialLogs[ex.id]);
+  }
+  const saved = snapshot();
+  app.loadRoutine();
+  assert.deepEqual(snapshot(), saved);
+});
+
+test('reimporting a pre-v48 Friday backup adds both machines once and keeps a single draft', () => {
+  const {app, draft} = beforeFridayHipWork();
+  const data = JSON.stringify({routine: app.routine, routineRev: '25', history: [], sessions: [draft('friday', 1)]});
+  for (let i = 0; i < 2; i++) {
+    assert.equal(app.importData(data, {restoreSettings: true}), true);
+    assert.equal(app.routine[1].exercises.length, 7);
+    assert.equal(app.getWorkingSetCounts(app.loadSession(1)).total, 22);
+    assert.equal(app.getSavedDrafts(app.routine[1].id).length, 0);
+  }
+});
+
+test('Friday respects an existing custom machine and later intentional removal', () => {
+  const {app} = beforeFridayHipWork();
+  const day = app.routine[1];
+  day.exercises.splice(4, 0, {...app.routine[4].exercises.find(ex => ex.name === 'Seated Hip Abduction'), id: 'custom', sets: 3});
+  app.saveRoutine();
+  app.routine = app.loadRoutine();
+  assert.equal(app.routine[1].exercises.length, 7);
+  assert.equal(app.routine[1].exercises[4].sets, 3);
+  app.routine[1].exercises.splice(5, 1);
+  app.saveRoutine();
+  assert.equal(app.loadRoutine()[1].exercises.length, 6);
+});
+
+test('untouched leg days use newer loads from the other day while edited drafts stay intact', () => {
+  for (const index of [1, 4]) {
+    const {app, values} = setup();
+    const session = app.initNewSession(index);
+    const key = app.getSessionKey(session.dayId);
+    const machines = app.routine[index].exercises.filter(ex => ex.name.startsWith('Seated Hip '));
+    assert.equal(machines.length, 2);
+    values.set(key, JSON.stringify(session));
+    app.history = [{date: '2026-10-29T10:00:00Z', dayId: app.routine[index === 1 ? 4 : 1].id,
+      exercises: Object.fromEntries(machines.map((ex, i) => [ex.name, {sets: [1, 2].map(setNum =>
+        ({setNum, weight: 70 + i * 10, reps: 14, completed: true}))}]))}];
+    const refreshed = app.loadSession(index);
+    assert.deepEqual(Array.from(machines, ex => refreshed.logs[ex.id][0].weight), [70, 80]);
+    assert.equal(app.hasSessionProgress(refreshed), false);
+    session.logs[machines[0].id][0].weight = 45;
+    values.set(key, JSON.stringify(session));
+    assert.deepEqual(clone(app.loadSession(index).logs), clone(session.logs));
+  }
+});
