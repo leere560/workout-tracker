@@ -271,7 +271,9 @@
           if (typeof parsed.deload !== 'boolean') parsed.deload = Boolean(this.deloadActive);
           parsed.id ||= `s_${day.id}_${parsed.startTime || Date.now()}`;
           this.reconcileMondaySession(parsed, day, { preserve: !untouched });
-          return this.normalizeSessionFlow(parsed, day, { refreshTargets: untouched });
+          this.normalizeSessionFlow(parsed, day);
+          if (untouched) this.refreshUnstartedTargets(parsed, day);
+          return parsed;
         }
       } catch (e) { console.error(e); }
     }
@@ -372,6 +374,7 @@
         if (untouched && session.initialLogs?.[ex.id]) session.initialLogs[ex.id] = JSON.parse(JSON.stringify(rows));
       }
     });
+    if (untouched) targets.refreshUnstartedTargets(session, day);
     return session;
   },
 
@@ -581,7 +584,26 @@
     return data;
   },
 
-  prepareBackupImport(input, { restoreSettings = false } = {}) {
+  historyCoverage() {
+    const exercises = new Set(this.routine.filter(day => !day.oneTime)
+      .flatMap(day => day.exercises.map(ex => this.getCanonicalExerciseName(ex.name))));
+    const missing = [...exercises].filter(name => !this.getPreviousExercisePerformance(name));
+    return { total: exercises.size, matched: exercises.size - missing.length, missing };
+  },
+
+  renderHistoryCoverage() {
+    const { matched, total, missing } = this.historyCoverage();
+    return `<div class="insight-panel"><h3>Previous sets</h3>
+      <p>${this.history.length} workouts saved · ${matched} of ${total} routine lifts have previous sets.</p>
+      ${missing.length ? `<details><summary>Missing previous sets (${missing.length})</summary>
+        <ul>${missing.map(name => `<li>${this.escapeHtml(name)}</li>`).join('')}</ul>
+        <p>New exercises may have no history yet. For missing workouts, choose Restore backup and select History only.</p></details>` : ''}
+      </div>`;
+  },
+
+  prepareBackupImport(input, { restoreSettings = false, historyOnly = false } = {}) {
+    if (historyOnly && (!Array.isArray(input?.history) || restoreSettings))
+      throw new Error('Choose a backup with workout history and keep your current program.');
     const data = this.validateBackup(JSON.parse(JSON.stringify(input)));
     const sourceStorage = this.getStorageSnapshot(), sourceState = this.backupImportStateSignature();
     const localSessions = this.getStoredSessions();
@@ -599,6 +621,27 @@
     });
     history.sort((a, b) => new Date(a.date) - new Date(b.date));
     const writes = new Map([[this.storageKeys.history, JSON.stringify(history)]]);
+    if (historyOnly) {
+      // Never bring over another device's cached weights, sessions, program or
+      // timer in this mode. Only derive loads from records actually accepted.
+      const lastWeights = JSON.parse(JSON.stringify(this.lastWeights || {}));
+      if (summary.added) {
+        for (const [name, entry] of Object.entries(this.buildLastWeightsFromHistory(history))) {
+          const prior = lastWeights[name];
+          if (!prior || prior.deload || Date.parse(entry.date) >= (Date.parse(prior.date) || 0)) {
+            lastWeights[name] = entry;
+          }
+        }
+        writes.set(this.storageKeys.lastWeights, JSON.stringify(lastWeights));
+      } else writes.clear();
+      const staged = Object.assign(Object.create(this), { history, lastWeights });
+      const session = JSON.parse(JSON.stringify(this.session));
+      staged.refreshUnstartedTargets(session, this.routine.find(day => day.id === session.dayId));
+      summary.historyOnly = true;
+      summary.coverage = staged.historyCoverage();
+      summary.before = this.historyCoverage().matched;
+      return { summary, writes, nextState: { history, lastWeights, session }, sourceStorage, sourceState };
+    }
     (data.dismissedOneTimeIds || []).forEach(dayId => {
       if (!progressed.some(session => session.dayId === dayId)) {
         writes.set(`gym_onetime_done_${dayId}`, '1');
@@ -702,17 +745,21 @@
       this.writeStorageTransaction(plan.writes);
       const { preserveActive, restoreTimer, ...state } = plan.nextState;
       Object.assign(this, state);
-      if (preserveActive) this.activeDayIndex = this.routine.findIndex(day => day.id === this.session.dayId);
-      else this.activeDayIndex = this.getResumeDayIndex();
-      this.session = this.loadSession();
-      this.selectionLocalDate = this.getLocalDateKey(new Date());
+      if (!plan.summary.historyOnly) {
+        if (preserveActive) this.activeDayIndex = this.routine.findIndex(day => day.id === this.session.dayId);
+        else this.activeDayIndex = this.getResumeDayIndex();
+        this.session = this.loadSession();
+        this.selectionLocalDate = this.getLocalDateKey(new Date());
+      }
       if (restoreTimer) {
         if (this.timer?.intervalId) clearInterval(this.timer.intervalId);
         if (this.timer) { this.timer.active = false; this.timer.intervalId = null; }
         this.restoreActiveTimer();
       }
       this.closeModal(this.summaryModalEl);
-      this.showToast(`Restore complete. Added ${plan.summary.added} workouts; ${plan.summary.retained} recovery drafts retained.`);
+      this.showToast(plan.summary.historyOnly
+        ? `Added ${plan.summary.added} workouts. ${plan.summary.coverage.matched} of ${plan.summary.coverage.total} lifts have previous sets.`
+        : `Restore complete. Added ${plan.summary.added} workouts; ${plan.summary.retained} recovery drafts retained.`);
       this.render();
       if (this.activeView === 'routine') this.renderRoutineEditor();
       if (this.activeView === 'analytics') this.renderAnalytics();
@@ -723,22 +770,34 @@
     }
   },
 
-  previewBackupImport(jsonString, restoreSettings = false) {
+  previewBackupImport(jsonString, restoreSettings = false, historyOnly = false, focusId = 'cancelBackupRestore') {
     const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
     try {
       const data = this.validateBackup(JSON.parse(jsonString));
-      const plan = this.prepareBackupImport(data, { restoreSettings });
+      const plan = this.prepareBackupImport(data, { restoreSettings, historyOnly });
       const info = plan.summary;
       const title = document.getElementById('summaryModalTitle'); if (title) title.textContent = 'Restore backup';
       this.summaryContentEl.innerHTML = `<p>${info.exportedAt && Number.isFinite(Date.parse(info.exportedAt)) ? `Exported ${this.escapeHtml(new Date(info.exportedAt).toLocaleString())}` : 'Backup date unavailable'}</p>
         <ul class="backup-preview-list"><li>${plural(info.added, 'workout')} to add · ${plural(info.duplicates, 'duplicate')} kept unchanged</li><li>${plural(info.protected, 'current workout')} protected</li><li>${plural(info.retained, 'recovery draft')} to add</li>${info.overlapping ? `<li>${plural(info.overlapping, 'saved workout')} omitted because the same workout is active here</li>` : ''}</ul>
+        ${data.history?.length ? `<label class="restore-settings-choice"><input type="checkbox" id="restoreHistoryOnly" ${historyOnly ? 'checked' : ''}> History only</label>` : ''}
+        ${historyOnly ? `<p>Add missing completed workouts. Your routine, drafts, settings and timer stay in place.</p>
+        <p>Current lifts with previous sets <strong>${info.before} → ${info.coverage.matched} of ${info.coverage.total}</strong></p>
+        ${info.coverage.missing.length ? `<details><summary>Still missing previous sets</summary><ul>${info.coverage.missing.map(name => `<li>${this.escapeHtml(name)}</li>`).join('')}</ul></details>` : ''}` : `
         <p>Current unfinished workouts stay active. Other versions are available under Recovery drafts.</p>
         <label class="restore-settings-choice"><input type="checkbox" id="restoreBackupSettings" ${restoreSettings ? 'checked' : ''}> Replace program and matching settings from this backup</label>
         <p>${restoreSettings ? 'Program and matching settings will be replaced. Workouts from unavailable days remain in recovery.' : 'Your current program and equipment choices will stay in place. Select the option above to use the backup’s program and settings.'}</p>
-        <div class="insight-actions"><button type="button" class="secondary-btn" id="cancelBackupRestore" autofocus>Cancel</button><button type="button" class="primary-btn" id="confirmBackupRestore">Restore backup</button></div>`;
+        `}
+        <div class="insight-actions"><button type="button" class="secondary-btn" id="cancelBackupRestore" autofocus>Cancel</button><button type="button" class="primary-btn" id="confirmBackupRestore">${historyOnly ? 'Restore history' : 'Restore backup'}</button></div>`;
+      if (focusId !== 'cancelBackupRestore') {
+        document.getElementById('cancelBackupRestore')?.removeAttribute?.('autofocus');
+        document.getElementById(focusId)?.setAttribute?.('autofocus', '');
+      }
       this.openModal(this.summaryModalEl);
       document.getElementById('cancelBackupRestore')?.addEventListener('click', () => this.closeModal(this.summaryModalEl));
-      document.getElementById('restoreBackupSettings')?.addEventListener('change', event => this.previewBackupImport(jsonString, event.target.checked));
+      document.getElementById('restoreBackupSettings')?.addEventListener('change', event =>
+        this.previewBackupImport(jsonString, event.target.checked, false, 'restoreBackupSettings'));
+      document.getElementById('restoreHistoryOnly')?.addEventListener('change', event =>
+        this.previewBackupImport(jsonString, false, event.target.checked, 'restoreHistoryOnly'));
       document.getElementById('confirmBackupRestore')?.addEventListener('click', () => this.applyBackupImport(plan));
       return plan;
     } catch (error) { this.showToast(`Could not read backup: ${error.message || 'Invalid format'}`); return null; }

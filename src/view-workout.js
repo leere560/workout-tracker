@@ -23,6 +23,53 @@
     });
   },
 
+  previousSetsSummary(name) {
+    const previous = this.getPreviousExercisePerformance(name);
+    if (!previous) return 'No previous working sets';
+    const sets = previous.sets;
+    const weight = set => Number(set.weight) === 0 ? 'BW' : set.weight + ' lb';
+    const same = sets.every(set => set.weight === sets[0].weight);
+    const numbered = sets.some((set, i) => set.setNum && set.setNum !== i + 1);
+    const label = same && !numbered
+      ? weight(sets[0]) + ' × ' + sets.map(set => set.reps).join(' / ')
+      : sets.map((set, i) => (numbered ? 'S' + (set.setNum || i + 1) + ' ' : '') + weight(set) + ' × ' + set.reps).join(' · ');
+    return (previous.date ? this.progressDate(previous.date) : 'Last') + ' · ' + label;
+  },
+
+  missingWorkoutLoads() {
+    const loads = [];
+    for (const ex of this.routine[this.activeDayIndex].exercises) {
+      const name = this.getEffectiveExerciseName(ex.id, ex);
+      const rows = this.session.logs[ex.id] || [];
+      let previous;
+      rows.forEach((row, i) => {
+        if (!this.isSetPending(row) || (row.weight !== null && row.weight !== '') ||
+            row.exerciseName !== name) return;
+        previous ||= this.getPreviousExercisePerformance(name);
+        const set = this.getPreviousSetAt(previous?.sets, i);
+        if (!set) return;
+        const weight = this.session.deload
+          ? this.getDeloadRoundedWeight(set.weight, this.getExerciseIncrement(ex, name))
+          : set.weight;
+        loads.push({ row, weight });
+      });
+    }
+    return loads;
+  },
+
+  fillMissingWorkoutLoads() {
+    // Recheck after any edits since Overview was rendered. A logged zero is
+    // bodyweight, never a blank. Do not propagate set one's load to other rows.
+    const loads = this.missingWorkoutLoads();
+    if (!loads.length || !this.saveSessionFlowChange(() => {
+      loads.forEach(({ row, weight }) => Object.assign(row, { weight, needsBaseline: false }));
+    }, false)) return false;
+    this.renderWorkout();
+    this.sessionInfoEl?.querySelector?.('.workout-overview summary')?.focus?.();
+    this.showToast(`Filled ${loads.length} blank ${loads.length === 1 ? 'weight' : 'weights'} from previous sets. Reps unchanged.`);
+    return true;
+  },
+
   renderWorkout() {
     const day = this.routine[this.activeDayIndex];
     if (!day) return;
@@ -54,6 +101,7 @@
     const resume = this.getSessionResumeInfo();
     const elapsedText = this.session?.startTime ? this.formatElapsedDuration(this.session.startTime) : '';
     if (this.sessionInfoEl) {
+      const blanks = this.missingWorkoutLoads().length;
       this.sessionInfoEl.innerHTML = `<details class="workout-overview" ${overviewOpen ? 'open' : ''}>
         <summary><span class="session-summary-line"><span class="session-completion"><strong>${complete} / ${total}</strong> sets <span id="sessionElapsed" class="session-elapsed" ${elapsedText ? '' : 'hidden'}>${this.escapeHtml(elapsedText)}</span></span><span class="session-overview-label">Overview</span></span><span class="workout-progress-track" role="progressbar" aria-label="Workout sets" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${complete}"><span class="workout-progress-fill" style="width:${total ? complete / total * 100 : 0}%"></span></span></summary>
         <div class="session-detail-summary">${day.exercises.length} exercises · ~${estimate.plannedMinutes} min planned${complete > 0 && estimate.remainingMinutes > 0 ? ` · ~${estimate.remainingMinutes} min left` : ''}</div>
@@ -61,11 +109,14 @@
         ${resume.inProgress ? `<div class="session-resume-info">In progress${resume.date ? ` · Started ${this.escapeHtml(new Date(resume.date).toLocaleString())}` : ''}<button type="button" class="secondary-btn start-new-session-btn">Start new workout</button></div>` : ''}
         ${resume.savedDraftId ? '<button type="button" class="secondary-btn restore-draft-btn">Restore previous draft</button>' : ''}
         ${this.session.deload ? `<div class="deload-banner">Deload: ${reducedSets} of ${normalSets} planned sets (${Math.round((normalSets - reducedSets) / normalSets * 100)}% fewer), loads eased 10%.</div>` : ''}
+        ${blanks ? `<button type="button" class="secondary-btn fill-previous-loads">Fill ${blanks} blank ${blanks === 1 ? 'weight' : 'weights'} from history${this.session.deload ? ' · deload adjusted' : ''}</button>` : ''}
         <div class="overview-list">${this.getExerciseGroups().flatMap(group => this.getSupersetWorkingOrder(group)).map(ex => {
           const sets = this.session.logs[ex.id] || [];
           const pendingEffort = sets.filter(set => set.completed && !set.rirAnswered && set.rir == null).length;
+          const name = this.getEffectiveExerciseName(ex.id, ex);
+          const last = this.previousSetsSummary(name);
           const skippedCount = sets.filter(set => !set.completed && set.skipped).length;
-          return `<button type="button" class="overview-exercise ${visible.includes(ex) ? 'selected' : ''}" data-exid="${ex.id}"><span>${this.escapeHtml(this.getEffectiveExerciseName(ex.id, ex))}${ex.isOptional ? ' · Optional' : ''}${this.overviewCue(ex, next)}${pendingEffort ? `<small>${pendingEffort} effort ${pendingEffort === 1 ? 'entry' : 'entries'} pending</small>` : ''}${skippedCount ? `<small>${skippedCount} skipped · Select to restore</small>` : ''}</span><span>${sets.filter(set => set.completed).length}/${sets.length}</span></button>`;
+          return `<button type="button" class="overview-exercise ${visible.includes(ex) ? 'selected' : ''}" data-exid="${ex.id}"><span>${this.escapeHtml(name)}${ex.isOptional ? ' · Optional' : ''}<small class="overview-previous">${this.escapeHtml(last)}</small>${this.overviewCue(ex, next)}${pendingEffort ? `<small>${pendingEffort} effort ${pendingEffort === 1 ? 'entry' : 'entries'} pending</small>` : ''}${skippedCount ? `<small>${skippedCount} skipped · Select to restore</small>` : ''}</span><span>${sets.filter(set => set.completed).length}/${sets.length}</span></button>`;
         }).join('')}</div>
       </details>`;
     }
@@ -180,7 +231,7 @@
         }
         return `<section class="set-row set-block ${set.completed ? 'completed' : ''} ${next && next.type !== 'warmup' && next.ex.id === ex.id && next.setIdx === idx ? 'active-next-set' : ''}" data-exid="${ex.id}" data-setidx="${idx}" aria-label="Set ${idx + 1}">
           <div class="set-heading" tabindex="-1"><strong>Set ${idx + 1}${next && next.type !== 'warmup' && next.ex.id === ex.id && next.setIdx === idx ? ' · Up next' : ''}</strong><span>Target ${this.escapeHtml(target.targetRepsDisplay)} reps${!needsBaseline && target.targetWeight > 0 ? ` · ${target.targetWeightDisplay} lb` : ''}</span></div>
-          <div class="previous-set">Last: ${prev ? `${prev.weight === 0 ? 'BW' : prev.weight + ' lb'} × ${prev.reps}` : 'No previous set'}${set.completed && set.exerciseName && set.exerciseName !== name ? ` · Logged as ${this.escapeHtml(set.exerciseName)}` : ''}</div>
+          <div class="previous-set">Last: ${prev ? `${prev.weight === 0 ? 'BW' : prev.weight + ' lb'} × ${prev.reps}` : 'No previous set'}${previous?.date ? ' · ' + this.progressDate(previous.date) : ''}${set.completed && set.exerciseName && set.exerciseName !== name ? ` · Logged as ${this.escapeHtml(set.exerciseName)}` : ''}</div>
           ${needsBaseline ? '<p class="baseline-prompt">Enter a baseline weight for this equipment (0 for bodyweight).</p>' : ''}
           <div class="set-entry-grid">
             <label for="weight_${ex.id}_${idx}">Weight (lb)<span class="stepper-wrap weight-stepper"><button type="button" class="stepper-btn" data-type="weight" data-delta="-${increment}" data-exid="${ex.id}" data-setidx="${idx}" aria-label="Decrease set ${idx + 1} weight by ${increment} pounds">−</button><input type="number" id="weight_${ex.id}_${idx}" class="set-input set-weight-input" value="${this.escapeHtml(set.weight === null ? '' : String(set.weight))}" data-exid="${ex.id}" data-setidx="${idx}" min="0" step="${increment}" inputmode="decimal" placeholder="Enter" aria-label="Set ${idx + 1} weight in pounds"><button type="button" class="stepper-btn" data-type="weight" data-delta="${increment}" data-exid="${ex.id}" data-setidx="${idx}" aria-label="Increase set ${idx + 1} weight by ${increment} pounds">+</button></span></label>
@@ -275,6 +326,7 @@
     });
     this.exerciseListEl.querySelector?.('.review-finish-btn')?.addEventListener('click', () => this.showWorkoutSummary());
     this.sessionInfoEl?.querySelector?.('.start-new-session-btn')?.addEventListener('click', () => this.startNewSession());
+    this.sessionInfoEl?.querySelector?.('.fill-previous-loads')?.addEventListener('click', () => this.fillMissingWorkoutLoads());
     this.sessionInfoEl?.querySelector?.('.restore-draft-btn')?.addEventListener('click', () => this.restoreSavedDraft(this.getSessionResumeInfo().savedDraftId));
     this.sessionInfoEl?.querySelectorAll?.('.overview-exercise').forEach(button => {
       button.addEventListener('click', () => {

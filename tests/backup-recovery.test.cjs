@@ -540,3 +540,145 @@ test('untouched leg days use newer loads from the other day while edited drafts 
     assert.deepEqual(clone(app.loadSession(index).logs), clone(session.logs));
   }
 });
+
+function pastLift(name, weight, reps = 7, id = 'prior', date = '2026-10-20') {
+  return { id, date, exercises: { [name]: { sets: [1, 2, 3].map(setNum =>
+    ({ setNum, weight, reps, completed: true })) } } };
+}
+
+test('restored history repairs untouched blank and default targets on every day even if cached later', () => {
+  for (const mode of ['historyOnly', 'legacy', 'full']) {
+    const {app, values} = setup();
+    const sessions = app.routine.map((day, index) => app.initNewSession(index));
+    for (const session of sessions) values.set(app.getSessionKey(session.dayId), JSON.stringify(session));
+    const history = app.routine.flatMap(day => day.exercises.map((ex, i) =>
+      pastLift(ex.name, 30 + i, 7, ex.id)));
+    assert.equal(app.importData(JSON.stringify({history, sessions: mode === 'full' ? sessions : []}),
+      {historyOnly: mode === 'historyOnly'}), true);
+    assert.equal(app.historyCoverage().missing.length, 0);
+    app.routine.forEach((day, i) => {
+      const loaded = app.loadSession(i);
+      assert.equal(app.hasSessionProgress(loaded), false);
+      assert.deepEqual(clone(loaded.logs), clone(app.initNewSession(i).logs));
+      for (const ex of day.exercises) {
+        assert.equal(loaded.logs[ex.id][0].needsBaseline, false);
+        assert.ok(loaded.logs[ex.id][0].weight > 0);
+      }
+    });
+    assert.deepEqual(clone(app.session.logs), clone(app.initNewSession(app.activeDayIndex).logs));
+  }
+});
+
+test('history-only merge is previewable, rollback-safe, idempotent and keeps newer work and settings', () => {
+  const {app, values, draft, activate, snapshot, failOnce, mutationCount} = setup();
+  const [ex, other] = app.routine[0].exercises;
+  const current = draft('in-progress', 0, 137.5);
+  current.logs[other.id][1].skipped = true;
+  activate(current);
+  app.timer = {active: true, targetEndTime: 123456};
+  values.set('timerTargetEnd', '123456');
+  values.set('gym_saved_draft_recovery', JSON.stringify(draft('keep', 1)));
+  app.history = [pastLift(ex.name, 115, 7, 'recent', '2026-10-26')];
+  app.saveHistory();
+  const incoming = {history: [pastLift(ex.name, 110), pastLift(other.name, 77, 9, 'other'),
+    pastLift(ex.name, 999, 10, 'recent'), {...pastLift(ex.name, 900, 10, 'overlap'), sessionId: current.id}],
+    sessions: [draft('ignore')], savedDrafts: [draft('ignored')], timer: {targetEnd: 1}, routine: [app.routine[1]],
+    machineSettings: {other: 'ignored'}, exercisePreferences: {[ex.name]:{increment: 1}},
+    lastWeights: {[ex.name]:{date:'2026-11-19', sets:[{weight:999, reps:8}]}}};
+  const before = snapshot(), local = clone(app.session);
+  const plan = () => app.prepareBackupImport(incoming, {historyOnly:true});
+  const staged = plan();
+  assert.deepEqual([staged.summary.added, staged.summary.duplicates, staged.summary.overlapping], [2,1,1]);
+  assert.equal(staged.summary.coverage.matched, 2);
+  assert.deepEqual([...staged.writes.keys()], ['history','lastWeights']);
+  assert.deepEqual(snapshot(), before);
+  failOnce('lastWeights');
+  assert.equal(app.applyBackupImport(staged), false);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(app.applyBackupImport(plan()), true);
+  assert.deepEqual(clone(app.session), local);
+  assert.deepEqual(clone(app.loadSession()), local);
+  assert.deepEqual(clone(app.timer), before.timer);
+  assert.equal(app.activeDayIndex, 0);
+  assert.equal(app.getPreviousExercisePerformance(ex.name).sets[0].weight, 115);
+  assert.equal(app.getPersonalRecord(ex.name).maxWeight, 115);
+  assert.equal(app.getPreviousExercisePerformance(other.name).sets[0].weight, 77);
+  assert.equal(app.history.length, 3);
+  for (const [key, value] of before.storage) if (key !== 'history') assert.equal(values.get(key), value);
+  const count = mutationCount();
+  assert.equal(app.applyBackupImport(plan()), true);
+  assert.equal(mutationCount(), count);
+  assert.equal(app.history.length, 3);
+});
+
+test('partial imports leave edited, swapped, skipped, legacy and warm-up drafts alone', () => {
+  const {app, values} = setup();
+  const [ex] = app.routine[2].exercises;
+  app.history = [pastLift(ex.name, 47.5)];
+  for (const edit of [
+    s => s.logs[ex.id][0].weight = 32,
+    s => s.logs[ex.id][1].skipped = true,
+    s => s.logs[ex.id][2].completed = true,
+    s => s.swaps[ex.id] = {name: 'Another press'},
+    s => s.warmups[ex.id] = [{weight: 15, reps: 10}],
+    s => delete s.initialLogs,
+    s => s.startTime = '2026-10-28T17:00:00Z'
+  ]) {
+    const saved = app.initNewSession(2);
+    for (const logs of [saved.logs, saved.initialLogs]) logs[ex.id][0].weight = 27;
+    edit(saved);
+    values.set(app.getSessionKey(saved.dayId), JSON.stringify(saved));
+    assert.deepEqual(clone(app.loadSession(2)), clone(saved));
+  }
+});
+
+test('dated previous sets keep original positions, aliases and numeric legacy progression without mixing equipment', () => {
+  const {app} = setup();
+  const [ex] = app.routine[1].exercises;
+  const recent = pastLift('Hack Squat Machine', '145', '8', 'latest', '2026-10-24');
+  app.history = [recent, pastLift(ex.name, 120),
+    {...pastLift(ex.name, 90, 6, 'recovery','2026-10-25'), deload:true},
+    pastLift('45° Leg Press', 330, 12, 'sled', '2026-10-26')];
+  assert.equal(app.getSetTarget(ex, 0).targetWeight, 155);
+  assert.equal(app.previousSetsSummary(ex.name), 'Oct 24 · 145 lb × 8 / 8 / 8');
+  const sets = recent.exercises['Hack Squat Machine'].sets;
+  sets[1].completed = false;
+  sets[2].weight = 135;
+  assert.equal(app.previousSetsSummary(ex.name), 'Oct 24 · S1 145 lb × 8 · S3 135 lb × 8');
+  assert.equal(app.getSetTarget(ex, 0).isProgressionIncrease, false);
+  assert.equal(sets[0].weight, '145');
+  assert.equal(app.getPreviousExercisePerformance('Other press'), null);
+});
+
+test('one tap fills only blank pending rows with matching equipment and set numbers, never edited reps', () => {
+  const {app, activate, draft, snapshot, failOnce} = setup();
+  const [ex, other, third] = app.routine[2].exercises;
+  const session = draft('active', 2, 50);
+  const [first, second, thirdSet] = session.logs[ex.id];
+  Object.assign(second, {weight: null, reps: 11, needsBaseline: true});
+  Object.assign(thirdSet, {weight: null, skipped: true});
+  const rows = session.logs[other.id];
+  rows[0].weight = 0;
+  rows[1].weight = '';
+  rows[2].weight = null;
+  rows[2].exerciseName = 'Different machine';
+  session.swaps[third.id] = {name:'Different press'};
+  activate(session);
+  const last = pastLift(ex.name, 45);
+  last.exercises[ex.name].sets[1].weight = 42.5;
+  last.exercises[other.name] = {sets: [{weight:80, reps:8, setNum:1}, {weight:75, reps:8, setNum:3}]};
+  last.exercises[third.name] = {sets: [{weight:100, reps:9}]};
+  app.history = [last];
+  const expected = clone(session);
+  Object.assign(expected.logs[ex.id][1], {weight:42.5, needsBaseline:false});
+  const before = snapshot();
+  failOnce(app.getSessionKey(session.dayId));
+  assert.equal(app.fillMissingWorkoutLoads(), false);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(app.fillMissingWorkoutLoads(), true);
+  assert.equal(app.fillMissingWorkoutLoads(), false);
+  assert.deepEqual(clone(app.session.logs), expected.logs);
+  assert.deepEqual(clone(app.loadSession(2).logs), expected.logs);
+  assert.equal(app.session.startTime, expected.startTime);
+  assert.equal(first.weight, 50);
+});

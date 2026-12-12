@@ -356,7 +356,7 @@
     }
   },
 
-  ensureHipMachineRows(session, day, { refreshTargets = false } = {}) {
+  ensureHipMachineRows(session, day) {
     const friday = day?.id === 'fri___lower_a';
     if ((!friday && day?.id !== 'mon__lower_b') || !session?.logs) return session;
     const slotIds = friday ? FRIDAY_HIP_EXERCISES.map(ex => ex.id) : [
@@ -377,11 +377,6 @@
           };
         });
         if (session.initialLogs) session.initialLogs[ex.id] = JSON.parse(JSON.stringify(session.logs[ex.id]));
-      } else if (refreshTargets && ['Seated Hip Abduction', 'Seated Hip Adduction'].includes(ex.name) &&
-          Date.parse(this.getPreviousExercisePerformance(ex.name)?.date) > Date.parse(session.createdAt)) {
-        // A fresh session cached after finishing this day may predate the other leg day.
-        const targets = Object.assign(Object.create(this), { session, deloadActive: Boolean(session.deload) });
-        targets.reconcileProgramSlot(session, ex, ex);
       }
       if (Array.isArray(session.exerciseOrder) && !session.exerciseOrder.includes(ex.id)) {
         const index = session.exerciseOrder.indexOf(friday ? 'fri___lower_a_ex5' : 'mon__lower_b_ex6');

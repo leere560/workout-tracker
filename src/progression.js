@@ -265,8 +265,29 @@
       Object.keys(session.swaps || {}).length);
   },
 
-  normalizeSessionFlow(session, day = this.routine.find(day => day.id === session.dayId), options = {}) {
-    this.ensureHipMachineRows(session, day, options);
+  // An unopened day's saved inputs are suggestions. A restore can add older
+  // workouts after those inputs were created, so timestamps alone cannot tell
+  // us whether the saved targets are current.
+  refreshUnstartedTargets(session, day) {
+    if (!day || !session?.initialLogs || this.hasSessionProgress(session)) return;
+    const targets = Object.assign(Object.create(this), { session, deloadActive: Boolean(session.deload) });
+    for (const ex of day.exercises) {
+      const rows = session.logs[ex.id];
+      if (!Array.isArray(rows) || !rows.length ||
+          rows.some(row => !this.isSetPending(row) || (row.exerciseName && row.exerciseName !== ex.name)) ||
+          !this.getPreviousExercisePerformance(ex.name)) continue;
+      const next = rows.map((row, i) => {
+        const target = targets.getSetTarget(ex, i, ex.name);
+        return { ...row, weight: target.targetWeight, reps: target.targetReps, needsBaseline: false };
+      });
+      if (JSON.stringify(rows) === JSON.stringify(next)) continue;
+      session.logs[ex.id] = next;
+      session.initialLogs[ex.id] = JSON.parse(JSON.stringify(next));
+    }
+  },
+
+  normalizeSessionFlow(session, day = this.routine.find(day => day.id === session.dayId)) {
+    this.ensureHipMachineRows(session, day);
     const ids = day?.exercises.map(ex => ex.id) || [];
     const order = Array.isArray(session.exerciseOrder) ? session.exerciseOrder : [];
     session.exerciseOrder = [...new Set([...order.filter(id => ids.includes(id)), ...ids])];
@@ -415,38 +436,30 @@
 
   getPreviousExercisePerformance(exerciseName) {
     const names = this.getEquivalentExerciseNames(exerciseName);
-    let historyEntry = null;
-    if (this.history && Array.isArray(this.history)) {
-      for (let i = this.history.length - 1; i >= 0; i--) {
-        const workout = this.history[i];
-        if (workout.deload || workout.isDeload || workout.deloadActive) continue;
-        for (const candidateName of names) {
-          const entry = workout.exercises?.[candidateName];
-          if (entry && Array.isArray(entry.sets)) {
-            const validSets = entry.sets.filter(s => s && s.completed !== false && (s.reps > 0 || s.weight > 0));
-            if (validSets.length > 0) {
-              historyEntry = { date: workout.date, sets: validSets };
-              break;
-            }
-          }
-        }
-        if (historyEntry) break;
-      }
+    let latest = null, latestTime = -Infinity;
+    const consider = (date, entry) => {
+      if (!Array.isArray(entry?.sets) || entry.deload) return;
+      const time = Date.parse(date);
+      if (latest && (!Number.isFinite(time) || time <= latestTime)) return;
+      const sets = entry.sets.filter(row => row && row.completed !== false && !row.skipped &&
+        row.type !== 'warmup' && !this.getSetValidationError(row));
+      if (!sets.length) return;
+      // Some legacy exports contain numeric strings. Avoid string addition
+      // during progression without changing the original notebook entries.
+      latest = { date, sets: sets.map(row => ({ ...row, weight: Number(row.weight), reps: Number(row.reps) })) };
+      latestTime = Number.isFinite(time) ? time : -Infinity;
+    };
+    for (let i = (this.history || []).length - 1; i >= 0; i--) {
+      const workout = this.history[i];
+      if (workout.deload || workout.isDeload || workout.deloadActive) continue;
+      for (const name of names) consider(workout.date, workout.exercises?.[name]);
     }
-
-    if (!historyEntry && this.lastWeights) {
-      for (const candidateName of names) {
-        const entry = this.lastWeights[candidateName];
-        if (entry && !entry.deload && Array.isArray(entry.sets)) {
-          const validSets = entry.sets.filter(s => s && s.completed !== false && (s.reps > 0 || s.weight > 0));
-          if (validSets.length > 0) {
-            return { date: entry.date, sets: validSets };
-          }
-        }
-      }
+    // A cached load cannot supersede a completed workout. In particular, a
+    // backup may contain cached loads from an omitted or conflicting record.
+    if (!latest) {
+      for (const name of names) consider(this.lastWeights?.[name]?.date, this.lastWeights?.[name]);
     }
-
-    return historyEntry;
+    return latest;
   },
 
   getPersonalRecord(exerciseName) {
@@ -456,7 +469,7 @@
     const names = this.getEquivalentExerciseNames(exerciseName);
 
     const processSet = s => {
-      if (!s || s.completed === false) return;
+      if (!s || s.completed === false || s.skipped || s.type === 'warmup' || this.getSetValidationError(s)) return;
       const weight = parseFloat(s.weight) || 0;
       const reps = parseInt(s.reps, 10) || 0;
       if (weight > 0) {
