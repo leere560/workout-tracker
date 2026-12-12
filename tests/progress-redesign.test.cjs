@@ -27,10 +27,10 @@ test('a gain on set three counts at the same load, even when the top set stays f
   const html = app.renderLiftProgress(history, lift);
   assert.match(html, /\+1 rep</);
   assert.match(html, /22<\/b> reps/);
-  assert.match(html, /Next target · 8 \/ 8 \/ 8/);
+  assert.match(html, /Next target · 9 \/ 8 \/ 8/);
   assert.match(html, /270 lb/);
   assert.match(html, /Nov 30: 21 reps, Dec 7: 22 reps/);
-  app.history.push(record('c', '2026-12-14', sets(8, 8, 8)));
+  app.history.push(record('c', '2026-12-14', sets(12, 12, 12)));
   assert.match(app.renderLiftTarget(lift), /280 lb · Weight increase unlocked/);
 });
 

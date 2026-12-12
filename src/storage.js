@@ -33,7 +33,7 @@
     routine ||= JSON.parse(JSON.stringify(DEFAULT_ROUTINE));
     routine = this.normalizeRoutineData(routine);
     const fastStartup = saved !== null && rev === this.CURRENT_ROUTINE_REV;
-    const repair = this.prepareRoutineUpgrade(routine, localStorage, { fastStartup });
+    const repair = this.prepareRoutineUpgrade(routine, localStorage, { fastStartup, upgradeDefaults: !fastStartup });
     const serialized = JSON.stringify(repair.routine);
     if (fastStartup && repair.writes.size === 0 && serialized === saved) {
       this.equipmentRepairFailed = false;
@@ -326,29 +326,49 @@
     return JSON.stringify(this.stableDraftContent(content));
   },
 
+  matchesLegacyRecovery(existing, incoming, original, routine) {
+    if (existing.id !== incoming.id || existing.dayId !== incoming.dayId) return false;
+    // Earlier restores supplied missing prescription labels and created a
+    // temporary swap when the selected program differed from the backup.
+    // Compare without *only* that inferred metadata. Never discard an edit.
+    const comparable = JSON.parse(JSON.stringify(existing));
+    const day = routine.find(day => day.id === incoming.dayId);
+    for (const [id, sets] of Object.entries(incoming.logs)) {
+      const rows = comparable.logs[id];
+      if (!Array.isArray(rows) || rows.length !== sets.length) return false;
+      const swap = comparable.swaps?.[id];
+      if (swap && !incoming.swaps?.[id] && swap.name === day?.exercises.find(ex => ex.id === id)?.name &&
+          sets.length && sets.every(set => set.exerciseName === swap.name)) {
+        delete comparable.swaps[id];
+      }
+      sets.forEach((set, i) => {
+        if (!original.logs[id]?.[i]?.targetReps && !set.completed && !set.skipped &&
+            rows[i].exerciseName === set.exerciseName) rows[i].targetReps = set.targetReps;
+      });
+    }
+    return this.draftFingerprint(comparable) === this.draftFingerprint(incoming);
+  },
+
   normalizeImportedDraft(input, routine, sourceRoutine, state, preserveDraft = false) {
     const session = JSON.parse(JSON.stringify(input));
     session.id = this.importedSessionId(session);
     const day = routine.find(day => day.id === session.dayId);
     if (!day) return session;
     const sourceDay = sourceRoutine?.find(day => day.id === session.dayId);
-    const untouched = !preserveDraft && session.initialLogs && !this.hasSessionProgress(session);
-    this.reconcileMondaySession(session, day, { preserve: !untouched });
     const targets = Object.assign(Object.create(this), state, { routine, session, deloadActive: Boolean(session.deload) });
+    const untouched = !preserveDraft && session.initialLogs && !targets.hasSessionProgress(session);
+    targets.reconcileMondaySession(session, day, { preserve: !untouched });
     day.exercises.forEach(ex => {
       const source = sourceDay?.exercises.find(item => item.id === ex.id) || ex;
-      if (untouched && source.name !== ex.name && Array.isArray(session.logs[ex.id])) {
-        session.logs[ex.id] = session.logs[ex.id].map((set, index) => {
-          const target = targets.getSetTarget(ex, index, ex.name);
-          return {
-            ...set, weight: target.targetWeight, reps: target.targetReps, needsBaseline: Boolean(target.needsBaseline),
-            exerciseName: ex.name, muscle: ex.muscle, targetReps: ex.targetReps
-          };
-        });
-        session.initialLogs[ex.id] = JSON.parse(JSON.stringify(session.logs[ex.id]));
+      const rows = session.logs[ex.id];
+      if (!Array.isArray(rows)) return;
+      if (source.name !== ex.name || source.targetReps !== ex.targetReps ||
+          rows.some(row => (row.exerciseName && row.exerciseName !== ex.name) ||
+            (row.targetReps && row.targetReps !== ex.targetReps))) {
+        targets.reconcileProgramSlot(session, ex, source, preserveDraft);
       } else {
         targets.reconcileSessionEquipmentIdentity(session, ex, source);
-        if (untouched && session.initialLogs?.[ex.id]) session.initialLogs[ex.id] = JSON.parse(JSON.stringify(session.logs[ex.id]));
+        if (untouched && session.initialLogs?.[ex.id]) session.initialLogs[ex.id] = JSON.parse(JSON.stringify(rows));
       }
     });
     return session;
@@ -609,13 +629,22 @@
     const candidate = this.normalizeRoutineData(restoreSettings && data.routine ? data.routine : this.routine);
     // Resolve program revisions before comparing drafts, so repeated legacy imports deduplicate after normalization.
     const emptyStorage = { length: 0, key() { return null; }, getItem() { return null; } };
-    const routine = Object.assign(Object.create(this), merged, { history }).prepareRoutineUpgrade(candidate, emptyStorage).routine;
+    const routine = Object.assign(Object.create(this), merged, { history }).prepareRoutineUpgrade(candidate, emptyStorage, {
+      upgradeDefaults: Boolean(restoreSettings && data.routine && Number(data.routineRev || 0) < 25)
+    }).routine;
     const normalize = (session, source = this.routine, preserve = false) => this.normalizeImportedDraft(session, routine, source, { ...merged, history }, preserve);
     const currentDrafts = localSessions.map(session => normalize(session));
-    this.getSavedDrafts().forEach(({ recoveryId, session }) => writes.set(`gym_saved_draft_${recoveryId}`, JSON.stringify(normalize(session, this.routine, true))));
+    const localRecovery = this.getSavedDrafts();
+    localRecovery.forEach(({ recoveryId, session }) => writes.set(`gym_saved_draft_${recoveryId}`, JSON.stringify(normalize(session, this.routine, true))));
     const availableDays = new Set(routine.map(day => day.id));
     const archivedIds = new Set(history.map(record => record.sessionId || record.sessionSnapshot?.id).filter(Boolean));
-    const incomingSessions = new Map(currentDrafts.map(session => [session.dayId, session]));
+    // Store the normalized local version even when the incoming version
+    // compares equal. A matching fingerprint does not update stale disk rows.
+    const incomingSessions = new Map();
+    currentDrafts.forEach(session => {
+      incomingSessions.set(session.dayId, session);
+      if (availableDays.has(session.dayId)) writes.set(this.getSessionKey(session.dayId), JSON.stringify(session));
+    });
     const retain = draft => { if (this.retainSavedDraft(draft, writes).added) summary.retained++; };
     (data.sessions || []).forEach(inputSession => {
       const session = normalize(inputSession, data.routine || this.routine);
@@ -629,6 +658,9 @@
     });
     (data.savedDrafts || []).forEach(inputDraft => {
       const draft = normalize(inputDraft, data.routine || this.routine, true);
+      const existing = localRecovery.find(item => item.recoveryId === inputDraft.recoveryId);
+      if (existing && Number(data.routineRev || 0) < 25 &&
+          this.matchesLegacyRecovery(normalize(existing.session, this.routine, true), draft, inputDraft, routine)) return;
       if (!currentDrafts.some(current => this.draftFingerprint(current) === this.draftFingerprint(draft))) retain(draft);
     });
     // Include current in-memory drafts in the same transaction, even if they have not reached storage yet.
@@ -701,7 +733,7 @@
         <ul class="backup-preview-list"><li>${plural(info.added, 'workout')} to add · ${plural(info.duplicates, 'duplicate')} kept unchanged</li><li>${plural(info.protected, 'current workout')} protected</li><li>${plural(info.retained, 'recovery draft')} to add</li>${info.overlapping ? `<li>${plural(info.overlapping, 'saved workout')} omitted because the same workout is active here</li>` : ''}</ul>
         <p>Current unfinished workouts stay active. Other versions are available under Recovery drafts.</p>
         <label class="restore-settings-choice"><input type="checkbox" id="restoreBackupSettings" ${restoreSettings ? 'checked' : ''}> Replace program and matching settings from this backup</label>
-        <p>${restoreSettings ? 'Program and matching settings will be replaced. Workouts from unavailable days remain in recovery.' : 'Current program and matching settings will be kept.'}</p>
+        <p>${restoreSettings ? 'Program and matching settings will be replaced. Workouts from unavailable days remain in recovery.' : 'Your current program and equipment choices will stay in place. Select the option above to use the backup’s program and settings.'}</p>
         <div class="insight-actions"><button type="button" class="secondary-btn" id="cancelBackupRestore" autofocus>Cancel</button><button type="button" class="primary-btn" id="confirmBackupRestore">Restore backup</button></div>`;
       this.openModal(this.summaryModalEl);
       document.getElementById('cancelBackupRestore')?.addEventListener('click', () => this.closeModal(this.summaryModalEl));

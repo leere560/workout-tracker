@@ -46,6 +46,7 @@ function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) 
     document: {addEventListener() {}, getElementById: element, querySelector: () => ({click() {}}), body: {classList}},
     window: {}, setInterval: () => 1, clearInterval() {}, confirm: () => true, alert() {}});
   vm.runInContext(fs.readFileSync(path.join(root, 'routine-data.js'), 'utf8'), context);
+  vm.runInContext('DEFAULT_ROUTINE.splice(0, DEFAULT_ROUTINE.length, ...V45_ROUTINE)', context);
   if (!v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); const p = m.exercises.find(e => e.id === 'mon__lower_b_ex2'); const c = m.exercises.find(e => e.id === 'mon__lower_b_ex5'); if (p) p.name = 'Horizontal Leg Press'; if (c?.superset) delete c.superset.leadWorking; delete m.legPressSupersetFlowVersion; const f = DEFAULT_ROUTINE.find(d => d.id === 'fri___lower_a'); const h = f?.exercises.find(e => e.id === 'fri___lower_a_ex1'); if (h) h.name = 'Hack Squat (or 45° Leg Press)'; delete f?.hackSquatClarifyVersion; }`, context);
   if (!v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises = m.exercises.filter(e => e.id !== MONDAY_HIP_ADDUCTION.id); delete m.adductionSupersetVersion; }`, context);
   if (!simplify && !real && !v38 && !v42) vm.runInContext(`{ const m = DEFAULT_ROUTINE.find(d => d.id === 'mon__lower_b'); m.exercises.filter(e => ['mon__lower_b_ex2','mon__lower_b_ex5'].includes(e.id)).forEach((e,i) => {e.superset={id:'lower_b_leg_press_calf', tag:i?'2B':'2A', rest:'60 sec',restSeconds:60};}); }`, context);
@@ -54,6 +55,8 @@ function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) 
   loadApp(context);
   const defaults = vm.runInContext('JSON.parse(JSON.stringify(DEFAULT_ROUTINE))', context);
   const app = Object.create(context.App.prototype);
+  // These fixtures predate the v46 program update.
+  app.prepareLiftLogDefaults = routine => ({routine, writes: new Map()});
   // Keep historical v36/v37/v38 regressions on their respective stages.
   if (simplify) app.prepareMondayRestoration = app.prepareMondaySimplification;
   if (!v38 && !v42) app.prepareMondayAdductionAndSuperset = routine => ({routine, writes: new Map()});

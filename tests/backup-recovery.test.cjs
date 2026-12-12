@@ -253,7 +253,7 @@ test('replacing the program retains active local days absent from the imported p
 test('routine repair is staged with the import and a late failure rolls all keys back', () => {
   const {app, draft, snapshot, failOnce} = setup();
   const routine = clone(app.routine), exercise = routine[2].exercises[0];
-  exercise.name = 'Incline Dumbbell Bench Press';
+  exercise.name = 'Smith Machine Incline Press (30°)';
   delete exercise.equipmentRepairVersion;
   const imported = draft('legacy-db', 2, 40), rows = imported.logs[exercise.id];
   rows.forEach(row => {delete row.exerciseName; row.weight = 40;});
@@ -261,14 +261,14 @@ test('routine repair is staged with the import and a late failure rolls all keys
   const plan = app.prepareBackupImport({routine, history: [], sessions: [imported]}, {restoreSettings: true});
   assert.deepEqual(snapshot(), before);
   const staged = JSON.parse(plan.writes.get(app.getSessionKey(imported.dayId)));
-  assert.equal(staged.logs[exercise.id][0].exerciseName, 'Incline Dumbbell Bench Press');
+  assert.equal(staged.logs[exercise.id][0].exerciseName, exercise.name);
   assert.equal(staged.logs[exercise.id][0].weight, 40);
   failOnce(app.storageKeys.routineRev);
   assert.equal(app.applyBackupImport(plan), false);
   assert.deepEqual(snapshot(), before);
   assert.equal(app.applyBackupImport(plan), true);
-  assert.match(app.routine[2].exercises[0].name, /Smith/);
-  assert.equal(app.loadSession(2).logs[exercise.id][0].exerciseName, 'Incline Dumbbell Bench Press');
+  assert.equal(app.routine[2].exercises[0].name, 'Incline Dumbbell Bench Press');
+  assert.equal(app.loadSession(2).logs[exercise.id][0].exerciseName, exercise.name);
 });
 
 test('stale previews reject both browser storage and in-memory changes without overwriting them', () => {
@@ -360,7 +360,7 @@ test('imported recovery loads never replace an available normal progression base
 
 test('older imported equipment is reconciled before it can show a new machine label or setup', () => {
   const {app,draft}=setup();const routine=clone(app.routine), ex=routine[2].exercises[0];
-  ex.name='Incline Dumbbell Bench Press';
+  ex.name='Smith Machine Incline Press (30°)';
   const incoming=draft('old-equipment',2,40);
   incoming.logs[ex.id].forEach(set=>{set.exerciseName=ex.name;set.weight=40;});
   assert.equal(app.importData(JSON.stringify({routine,history:[],sessions:[incoming]})),true);
@@ -375,7 +375,7 @@ test('older imported equipment is reconciled before it can show a new machine la
 test('deliberate routine replacement preserves the original equipment of active and retained drafts', () => {
   const {app,draft,activate}=setup();const current=draft('smith-active',2,90);activate(current);
   const routine=clone(app.routine), ex=routine[2].exercises[0],original=ex.name;
-  ex.name='Incline Dumbbell Bench Press';ex.equipmentRepairVersion=1;
+  ex.name='Flat Dumbbell Bench Press';
   assert.equal(app.importData(JSON.stringify({routine,history:[]}),{restoreSettings:true}),true);
   assert.equal(app.routine[2].exercises[0].name,ex.name);
   assert.equal(app.getEffectiveExerciseName(ex.id,app.routine[2].exercises[0]),original);
@@ -388,4 +388,65 @@ test('malformed skipped metadata is rejected before any storage mutation', () =>
     const incoming=draft('invalid');const set=Object.values(incoming.logs)[0][0];set.skipped=flag;
     const before=snapshot();assert.throws(()=>app.prepareBackupImport({sessions:[incoming]}),/sessions/);assert.deepEqual(snapshot(),before);
   }
+});
+
+test('replacing the program persists corrected weights even when the normalized drafts compare equal', () => {
+  const { app, values, activate, snapshot, failOnce } = setup();
+  const routine = clone(app.routine), ex = routine[2].exercises[0];
+  const old = app.routine[2].exercises[0];
+  Object.assign(old, {name: 'Smith Machine Incline Press (30°)', increment: 10, startingWeight: '110', needsBaseline: false});
+  const machine = app.initNewSession(2);
+  activate(machine);
+  const history = [{id: 'db', date: '2026-01-01', exercises: {
+    [ex.name]: {sets: [1, 2, 3].map(setNum => ({setNum, weight: 30, reps: 8, completed: true}))}
+  }}];
+  const imported = clone(machine);
+  for (const collection of [imported.logs, imported.initialLogs]) {
+    collection[ex.id].forEach(row => Object.assign(row, {exerciseName: ex.name, weight: 35, reps: 6}));
+  }
+  const backup = {routine, routineRev: '25', history, sessions: [imported]};
+  const restore = () => app.prepareBackupImport(backup, {restoreSettings: true});
+  const before = snapshot(), plan = restore();
+  assert.deepEqual(snapshot(), before);
+  const key = app.getSessionKey(machine.dayId);
+  const staged = JSON.parse(plan.writes.get(key));
+  assert.deepEqual(staged.logs[ex.id], imported.logs[ex.id]);
+  assert.deepEqual(staged.initialLogs, staged.logs);
+  failOnce(app.storageKeys.routineRev);
+  assert.equal(app.applyBackupImport(plan), false);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(app.applyBackupImport(restore()), true);
+  assert.equal(app.applyBackupImport(restore()), true);
+  assert.deepEqual(JSON.parse(values.get(key)).logs[ex.id], imported.logs[ex.id]);
+  assert.equal(app.getSavedDrafts().length, 0);
+  assert.equal(app.history.length, 1);
+});
+
+test('a legacy recovery with inferred equipment and rep labels deduplicates, but an edited version survives', () => {
+  const {app, values} = setup();
+  const session = app.initNewSession(2), ex = app.routine[2].exercises[0];
+  const incoming = clone(session);
+  incoming.recoveryId = 'keep';
+  delete incoming.logs[ex.id][0].targetReps;
+  session.logs[ex.id][0].targetReps = '5–7';
+  session.swaps[ex.id] = app.getExerciseSnapshot(ex);
+  values.set('gym_saved_draft_keep', JSON.stringify(session));
+  const plan = () => app.prepareBackupImport({history: [], savedDrafts: [incoming], routineRev: '24'});
+  assert.equal(plan().summary.retained, 0);
+  incoming.logs[ex.id][0].weight = 125;
+  assert.equal(plan().summary.retained, 1);
+});
+
+test('a second restore does not attach the previous machine load to a dumbbell plan', () => {
+  const {app, activate} = setup();
+  const original = app.initNewSession(2), ex = app.routine[2].exercises[2];
+  for (const rows of [original.logs, original.initialLogs]) {
+    rows[ex.id].forEach(row => Object.assign(row, {exerciseName: 'Machine Overhead Shoulder Press', weight: 155}));
+  }
+  activate(original);
+  const data = {routine: clone(app.routine), history: [], sessions: [clone(original)]};
+  assert.equal(app.importData(JSON.stringify(data), {restoreSettings:true}), true);
+  const repaired = app.loadSession(2);
+  assert.ok(repaired.logs[ex.id].every(row => row.exerciseName === ex.name && row.weight === null && row.needsBaseline));
+  assert.equal(app.hasSessionProgress(repaired), false);
 });

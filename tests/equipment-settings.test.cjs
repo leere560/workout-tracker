@@ -47,7 +47,7 @@ function setupCard(name, exId, value = '', note = '') {
 test('temporary swaps recall their own equipment setup and restore the original setup', () => {
   const {app, ex} = setup();
   const original = ex.name;
-  const alternative = {name: 'Incline Dumbbell Bench Press', muscle: 'Chest', targetReps: '6–8'};
+  const alternative = {name: 'Smith Machine Incline Press (30°)', muscle: 'Chest', targetReps: '6–8'};
   assert.equal(app.updateEquipmentSetting(original, 'Bench stop 3'), true);
   app.applyExerciseSwap(ex.id, alternative, 'today');
   assert.equal(app.getEquipmentSetting(app.getEffectiveExerciseName(ex.id, ex)), '');

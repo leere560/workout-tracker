@@ -200,7 +200,7 @@ test('retired one-time Sunday combo is not auto-provisioned, but existing/reopen
 
  combo.exercises.filter(e => !e.isOptional).forEach(ex => {
   const maxReps = app.getMaxTargetReps(ex.targetReps);
-  app.session.logs[ex.id].forEach(s => Object.assign(s, { weight: 100, reps: maxReps, completed: true }));
+  app.session.logs[ex.id].forEach(s => Object.assign(s, { weight: 100, reps: maxReps, completed: true, needsBaseline: false }));
  });
  assert.deepEqual(clone(app.getWorkingSetCounts()), { total: 21, completed: 21, skipped: 0, remaining: 0 });
  app.session.startTime = new Date(Date.parse('2026-10-25T16:15:00Z')).toISOString();

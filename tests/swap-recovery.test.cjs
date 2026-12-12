@@ -23,10 +23,12 @@ function setup() {
   const context = vm.createContext({console, localStorage, document: {addEventListener() {}, getElementById: node}, window: {},
     confirm() { throw Error('Routine changes must use an in-app review'); }});
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../routine-data.js'), 'utf8'), context);
+  // Simulate the historical machine program and its original swap choices.
+  vm.runInContext('DEFAULT_ROUTINE.splice(0, DEFAULT_ROUTINE.length, ...V45_ROUTINE)', context);
   loadApp(context);
   const app = Object.create(context.App.prototype);
   Object.assign(app, {
-    routine: vm.runInContext('JSON.parse(JSON.stringify(DEFAULT_ROUTINE))', context), history: [], lastWeights: {},
+    routine: vm.runInContext('JSON.parse(JSON.stringify(V45_ROUTINE))', context), history: [], lastWeights: {},
     exercisePreferences: {}, activeDayIndex: 2, deloadActive: false, collapsedCards: new Set(),
     storageKeys: {routine: 'routine', currentSessionPrefix: 'session_'}, swapModalEl: {classList}, swapModalTitleEl: {},
     swapContentEl: {innerHTML: '', querySelectorAll: selector => {

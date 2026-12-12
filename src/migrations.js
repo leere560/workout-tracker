@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '24',
+  CURRENT_ROUTINE_REV: '25',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -23,9 +23,8 @@
   },
 
   prepareRoutineUpgrade(routine, storage = localStorage, options = {}) {
-    const saturday = this.prepareSaturdayEquipmentRepair(routine, storage);
-    const monday = this.prepareMondayRoutineUpgrade(saturday.routine, this.storageOverlay(saturday.writes, storage));
-    const priorWrites = new Map([...saturday.writes, ...monday.writes]);
+    const monday = this.prepareMondayRoutineUpgrade(routine, storage);
+    const priorWrites = monday.writes;
     const back = this.prepareBackExtensionUpgrade(monday.routine, this.storageOverlay(priorWrites, storage));
     const stagedWrites = new Map([...priorWrites, ...back.writes]);
     const restored = this.prepareMondayRestoration(back.routine, this.storageOverlay(stagedWrites, storage), options);
@@ -37,7 +36,9 @@
     const fridayHack = this.prepareFridayHackSquatClarification(legPressFlow.routine, this.storageOverlay(legPressWrites, storage), options);
     const fridayWrites = new Map([...legPressWrites, ...fridayHack.writes]);
     const combo = this.prepareOneTimeSundayCombo(fridayHack.routine, this.storageOverlay(fridayWrites, storage));
-    return { routine: combo.routine, writes: new Map([...fridayWrites, ...combo.writes]) };
+    const legacyWrites = new Map([...fridayWrites, ...combo.writes]);
+    const defaults = this.prepareLiftLogDefaults(combo.routine, this.storageOverlay(legacyWrites, storage), options);
+    return { routine: defaults.routine, writes: new Map([...legacyWrites, ...defaults.writes]) };
   },
 
   isOneTimeWorkoutCompleted(dayId, storage = localStorage) {
@@ -418,71 +419,90 @@
     return session;
   },
 
-  prepareSaturdayEquipmentRepair(routine, storage = localStorage) {
-    const repaired = JSON.parse(JSON.stringify(routine));
-    const writes = new Map(), changes = [];
-    const day = repaired.find(day => day.id === 'sat___upper_b');
-    const originals = (typeof DEFAULT_ROUTINE !== 'undefined' ? DEFAULT_ROUTINE : []).find(day => day.id === 'sat___upper_b')?.exercises || [];
-    const recognized = {
-      sat___upper_b_ex1: ['Incline Dumbbell Bench Press', 'Flat Dumbbell Bench Press'],
-      sat___upper_b_ex3: ['Seated Dumbbell Shoulder Press', 'Standing Overhead DB Press', 'Standing Dumbbell Overhead Press']
-    };
-    (day?.exercises || []).forEach(ex => {
-      if (!recognized[ex.id] || ex.equipmentRepairVersion === 1) return;
-      ex.equipmentRepairVersion = 1;
-      if (!recognized[ex.id].includes(ex.name)) return;
-      const canonical = originals.find(original => original.id === ex.id);
-      if (!canonical) return;
-      const old = this.getExerciseSnapshot(ex);
-      const original = this.getExerciseSnapshot(canonical);
-      // The equipment repair does not rewrite the user's prescribed rep ranges.
-      original.targetReps = ex.targetReps;
-      ex.equipmentAlternatives = [...(Array.isArray(ex.equipmentAlternatives) ? ex.equipmentAlternatives : []).filter(item => item?.name !== old.name), old];
-      ex.originalExercise = original;
-      ['name', 'muscle', 'notes', 'videoUrl', 'increment', 'startingWeight'].forEach(key => { ex[key] = canonical[key]; });
-      ex.needsBaseline = true;
-      changes.push({ ex, old });
-    });
-    if (!changes.length) return { routine: repaired, writes };
-    const keys = [];
-    for (let index = 0; index < storage.length; index++) {
-      const key = storage.key(index);
-      if (key === this.storageKeys.legacyCurrentSession || key.startsWith(this.storageKeys.currentSessionPrefix) ||
-          (key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_'))) keys.push(key);
-    }
-    keys.forEach(key => {
-      let draft;
-      try { draft = JSON.parse(storage.getItem(key)); } catch (_) { return; }
-      if (draft?.dayId !== day.id || !draft.logs || typeof draft.logs !== 'object') return;
-      const before = JSON.stringify(draft);
-      changes.forEach(({ ex, old }) => {
-        const rows = draft.logs[ex.id], warmups = draft.warmups?.[ex.id] || [];
-        if (!Array.isArray(rows)) return;
-        const swap = draft.swaps?.[ex.id];
-        const untouched = !swap && !warmups.length && Array.isArray(draft.initialLogs?.[ex.id]) &&
-          !rows.some(set => set.completed) && JSON.stringify(rows) === JSON.stringify(draft.initialLogs[ex.id]);
-        if (untouched) {
-          const targets = Object.create(this);
-          targets.session = draft;
-          targets.deloadActive = Boolean(draft.deload);
-          draft.logs[ex.id] = rows.map((set, index) => {
-            const target = targets.getSetTarget(ex, index, ex.name);
-            const restored = {
-              ...set, weight: target.targetWeight, reps: target.targetReps, needsBaseline: Boolean(target.needsBaseline),
-              exerciseName: ex.name, muscle: ex.muscle, targetReps: ex.targetReps, completed: false, rir: null
-            };
-            delete restored.completedAt;
-            delete restored.rirAnswered;
-            return restored;
-          });
-          draft.initialLogs[ex.id] = JSON.parse(JSON.stringify(draft.logs[ex.id]));
-        } else {
-          this.reconcileSessionEquipmentIdentity(draft, ex, old);
+  // Upgrade only the known program slots. Once revision 25 is stored, a later
+  // deliberate switch back to the old equipment must remain the user's choice.
+  prepareLiftLogDefaults(routine, storage, options) {
+    const writes = new Map();
+    if (!options.upgradeDefaults || typeof V45_ROUTINE === 'undefined') return { routine, writes };
+    const updated = JSON.parse(JSON.stringify(routine));
+    const staged = Object.assign(Object.create(this), { routine: updated });
+    for (const day of updated) {
+      const previous = V45_ROUTINE.find(d => d.id === day.id);
+      const canonical = DEFAULT_ROUTINE.find(d => d.id === day.id);
+      if (!previous || !canonical) continue;
+      const slots = [];
+      for (const ex of day.exercises) {
+        const crunch = ex.id === 'mon__lower_b_ex6';
+        if (!crunch && !Object.hasOwn(LIFTLOG_DEFAULTS, ex.id)) continue;
+        const old = previous.exercises.find(item => item.id === ex.id);
+        const target = canonical.exercises.find(item => item.id === ex.id);
+        if (!old || !target) continue;
+        const source = this.getExerciseSnapshot(ex);
+        const legacy = crunch ? 'Kneeling Cable Crunch' : old.name;
+        const recognized = ex.name === legacy ||
+          (ex.id === 'sat___upper_b_ex3' && ex.name === 'Smith Machine Overhead Press');
+        if (recognized && !ex.originalExercise && ex.name !== target.name) {
+          const alternatives = Array.isArray(ex.equipmentAlternatives) ? ex.equipmentAlternatives : [];
+          ex.equipmentAlternatives = [...alternatives.filter(item => item.name !== source.name), source];
+          for (const key of ['name', 'muscle', 'startingWeight', 'needsBaseline']) ex[key] = target[key];
+          if (ex.increment === old.increment) ex.increment = target.increment;
+          for (const key of ['notes', 'videoUrl']) {
+            if (!ex[key] || ex[key] === old[key] || crunch || source.name !== old.name) ex[key] = target[key];
+          }
         }
-      });
-      if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+        if (ex.name !== target.name) continue;
+        if (ex.targetReps === old.targetReps) ex.targetReps = target.targetReps;
+        slots.push({ ex, source });
+      }
+      if (!slots.length) continue;
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        const retained = key.startsWith('gym_saved_draft_') && !key.startsWith('gym_saved_draft_for_');
+        if (!retained && key !== this.storageKeys.legacyCurrentSession && key !== this.getSessionKey(day.id)) continue;
+        let draft;
+        try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
+        if (draft?.dayId !== day.id || !draft.logs) continue;
+        const before = JSON.stringify(draft);
+        const targets = Object.assign(Object.create(staged), { session: draft, deloadActive: Boolean(draft.deload) });
+        for (const { ex, source } of slots) {
+          const rows = draft.logs[ex.id];
+          if (!Array.isArray(rows)) continue;
+          const changed = source.name !== ex.name || source.targetReps !== ex.targetReps ||
+            rows.some(row => (row.exerciseName && row.exerciseName !== ex.name) ||
+              (row.targetReps && row.targetReps !== ex.targetReps));
+          if (!changed) continue;
+          targets.reconcileProgramSlot(draft, ex, source, retained);
+        }
+        if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+      }
+    }
+    return { routine: updated, writes };
+  },
+
+  // A different lift in the same workout can already be in progress. Only
+  // replace a slot whose rows still match their untouched baseline.
+  reconcileProgramSlot(session, ex, source, preserve = false) {
+    const rows = session.logs[ex.id];
+    if (!Array.isArray(rows)) return;
+    const warmups = session.warmups?.[ex.id] || [];
+    const untouched = !preserve && !session.swaps?.[ex.id] &&
+      !warmups.some(row => !row.autoWarmup || row.completed || row.skipped) &&
+      rows.every(row => !row.completed && !row.skipped) &&
+      JSON.stringify(rows) === JSON.stringify(session.initialLogs?.[ex.id]);
+    if (!untouched) {
+      this.reconcileSessionEquipmentIdentity(session, ex, source);
+      return;
+    }
+    if (warmups.length) delete session.warmups[ex.id];
+    session.logs[ex.id] = rows.map((row, index) => {
+      const target = this.getSetTarget(ex, index, ex.name);
+      return {
+        setNum: index + 1, weight: target.targetWeight, reps: target.targetReps,
+        completed: false, rir: null, exerciseName: ex.name, muscle: ex.muscle,
+        targetReps: ex.targetReps, needsBaseline: Boolean(target.needsBaseline)
+      };
     });
-    return { routine: repaired, writes };
+    session.initialLogs[ex.id] = JSON.parse(JSON.stringify(session.logs[ex.id]));
   },
 
   reconcileSessionEquipmentIdentity(session, exercise, fallback = exercise, recordedExercises = {}) {

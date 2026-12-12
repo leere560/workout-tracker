@@ -760,7 +760,8 @@
       const familyName = cleanName === 'Smith Machine Overhead Press' ? 'Machine Overhead Shoulder Press' : cleanName;
       alternatives = EXERCISE_SUBSTITUTIONS[familyName] ||
         EXERCISE_SUBSTITUTIONS[this.getCanonicalExerciseName(familyName)] ||
-        EXERCISE_SUBSTITUTIONS[canonical?.name];
+        EXERCISE_SUBSTITUTIONS[canonical?.name] ||
+        EXERCISE_SUBSTITUTIONS[canonical?.equipmentAlternatives?.[0]?.name];
       if (!alternatives) {
         const key = Object.keys(EXERCISE_SUBSTITUTIONS).find(candidate =>
           cleanName.toLowerCase().includes(candidate.toLowerCase()) || candidate.toLowerCase().includes(cleanName.toLowerCase()));
@@ -773,7 +774,7 @@
     ];
     const currentName = exercise ? this.getEffectiveExerciseName(exercise.id, exercise) : exerciseName;
     const seen = new Set([String(currentName).trim().toLowerCase()]);
-    return [original, exercise && this.getExerciseSnapshot(exercise), ...(Array.isArray(exercise?.equipmentAlternatives) ? exercise.equipmentAlternatives : []), ...alternatives].filter(Boolean).filter(sub => {
+    return [original, exercise && this.getExerciseSnapshot(exercise), ...(Array.isArray(exercise?.equipmentAlternatives) ? exercise.equipmentAlternatives : []), ...(canonical?.equipmentAlternatives || []), ...alternatives].filter(Boolean).filter(sub => {
       const key = String(sub.name || '').trim().toLowerCase();
       if (typeof sub.name !== 'string' || !key || seen.has(key)) return false;
       seen.add(key);

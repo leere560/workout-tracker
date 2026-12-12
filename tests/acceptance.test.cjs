@@ -15,7 +15,11 @@ test('the program is preserved except the explicitly approved revisions', () => 
   const changes = {
     fri___lower_a_ex1: {name: 'Hack Squat'},
     mon__lower_b_ex_hip_thrust: {name: '45-Degree Back Extension', sets: 3, targetReps: '10–12'},
-    mon__lower_b_ex2: {name: '45° Leg Press'},
+    wed___upper_a_opt_facepull: {name: 'Machine Reverse Pec Deck / Rear Delt'},
+    sat___upper_b_ex1: {name: 'Incline Dumbbell Bench Press'},
+    sat___upper_b_ex3: {name: 'Seated Dumbbell Shoulder Press'},
+    sun___db_arms_ex2: {name: 'Leaning Dumbbell Lateral Raise', targetReps: '10–12'},
+    mon__lower_b_ex2: {name: '45° Leg Press', targetReps: '8–12'},
     mon__lower_b_ex_back_ext: {name: 'Seated Hip Abduction', sets: 2, targetReps: '12–20'},
     mon__lower_b_ex6: {name: 'Machine Crunch', sets: 3, targetReps: '10–12'}
   };

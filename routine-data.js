@@ -240,7 +240,7 @@ const ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO = {
 };
 
 // Routine from routine.xlsx + Sunday DB Arms & Shoulders + approved Monday revision (2026-10-30)
-const DEFAULT_ROUTINE = [
+const V45_ROUTINE = [
   {
     "id": "wed___upper_a",
     "title": "Wed - Upper A",
@@ -1070,6 +1070,30 @@ const EXERCISE_ALIASES = {
   "Machine Shoulder Press": "Machine Overhead Shoulder Press",
   "Horizontal Leg Press": "45° Leg Press"
 };
+
+// Keep the previous equipment family for swaps and pre-v46 draft identification.
+const LIFTLOG_DEFAULTS = {
+  wed___upper_a_opt_facepull: 'Machine Reverse Pec Deck / Rear Delt',
+  sat___upper_b_ex1: 'Incline Dumbbell Bench Press',
+  sat___upper_b_ex3: 'Seated Dumbbell Shoulder Press',
+  sun___db_arms_ex2: 'Leaning Dumbbell Lateral Raise',
+  mon__lower_b_ex2: '45° Leg Press'
+};
+const DEFAULT_ROUTINE = V45_ROUTINE.map(day => ({
+  ...day,
+  exercises: day.exercises.map(ex => {
+    const name = LIFTLOG_DEFAULTS[ex.id];
+    if (!name) return ex;
+    if (ex.id === 'mon__lower_b_ex2') return { ...ex, targetReps: '8–12' };
+    const sub = EXERCISE_SUBSTITUTIONS[ex.name].find(item => item.name === name);
+    const { name: oldName, muscle, targetReps, increment, notes, videoUrl, startingWeight } = ex;
+    const previous = { name: oldName, muscle, targetReps, increment, notes, videoUrl, startingWeight };
+    return {
+      ...ex, name, muscle: sub.muscle, targetReps: sub.targetReps, notes: sub.notes, videoUrl: sub.videoUrl,
+      increment: 5, startingWeight: '', needsBaseline: true, equipmentAlternatives: [previous]
+    };
+  })
+}));
 
 if (typeof module !== "undefined") {
   module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION };
