@@ -231,7 +231,7 @@
     if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
       navigator.storage.persist().then(persistent => {
         if (persistent) {
-          console.log('MachineMaster storage marked persistent by browser');
+          console.log('LiftLog storage marked persistent by browser');
         }
       }).catch(e => console.log('Storage persist check:', e));
     }
@@ -454,7 +454,7 @@
     try {
       // The export includes in-memory edits even when device storage is full.
       const jsonText = JSON.stringify(this.createBackupData(), null, 2);
-      const filename = `MachineMaster_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      const filename = `LiftLog_Backup_${new Date().toISOString().slice(0, 10)}.json`;
       const blob = new Blob([jsonText], { type: 'application/json' });
       const canShareFiles = typeof navigator !== 'undefined' && typeof File !== 'undefined' &&
         typeof navigator.canShare === 'function' && typeof navigator.share === 'function';
@@ -462,7 +462,7 @@
         try {
           const file = new File([jsonText], filename, { type: 'application/json' });
           if (navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], title: 'Machine Master Backup' }).catch(err => {
+            navigator.share({ files: [file], title: 'LiftLog Backup' }).catch(err => {
               if (err?.name !== 'AbortError') this.triggerFileDownload(blob, filename);
             });
             try { localStorage.setItem(this.storageKeys.lastBackupTime, String(Date.now())); } catch (_) {}
@@ -510,7 +510,7 @@
         });
       });
       const csvText = rows.map(row => row.map(escapeCsv).join(',')).join('\n');
-      const filename = `MachineMaster_History_${new Date().toISOString().slice(0, 10)}.csv`;
+      const filename = `LiftLog_History_${new Date().toISOString().slice(0, 10)}.csv`;
       const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
       this.triggerFileDownload(blob, filename);
       this.showToast('History CSV download requested.');

@@ -1,5 +1,5 @@
-// Core controller & bootstrap for Machine Master Workout Tracker.
-const APP_BUILD_VERSION = 'Build v44';
+// Core controller & bootstrap for LiftLog Workout Tracker.
+const APP_BUILD_VERSION = 'Build v45';
 
 class WorkoutApp {
   constructor() {
@@ -211,9 +211,9 @@ class WorkoutApp {
     const hud = document.getElementById('nowLiftingDock');
 
     const titles = {
-      workout: 'Workout | Machine Master',
-      analytics: 'Progress | Machine Master',
-      routine: 'Routine | Machine Master'
+      workout: 'Workout | LiftLog',
+      analytics: 'Progress | LiftLog',
+      routine: 'Routine | LiftLog'
     };
     if (typeof document !== 'undefined' && titles[view]) document.title = titles[view];
 

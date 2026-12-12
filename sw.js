@@ -1,12 +1,12 @@
 // A release is cached together. Existing tabs opt in before activating an update.
-const CACHE_NAME = 'workout-tracker-v44';
+const CACHE_NAME = 'workout-tracker-v45';
 const ASSETS_TO_CACHE = [
-  './design.css?v=44', './insights.css?v=44', './routine.css?v=44', './warmups.css?v=44', './src/focus.js?v=44', './src/warmups.js?v=44',
-  './', './index.html', './styles.css?v=44', './routine-data.js?v=44',
-  './src/migrations.js?v=44', './src/storage.js?v=44', './src/progression.js?v=44',
-  './src/timer.js?v=44', './src/view-workout.js?v=44', './src/view-insights.js?v=44',
-  './src/view-routine.js?v=44', './app.js?v=44', './update-manager.js?v=44',
-  './accessibility.js?v=44', './manifest.json', './icon-192.png', './icon-512.png'
+  './design.css?v=45', './insights.css?v=45', './routine.css?v=45', './warmups.css?v=45', './src/focus.js?v=45', './src/warmups.js?v=45',
+  './', './index.html', './styles.css?v=45', './routine-data.js?v=45',
+  './src/migrations.js?v=45', './src/storage.js?v=45', './src/progression.js?v=45',
+  './src/timer.js?v=45', './src/view-workout.js?v=45', './src/view-insights.js?v=45',
+  './src/view-routine.js?v=45', './app.js?v=45', './update-manager.js?v=45',
+  './accessibility.js?v=45', './manifest.json?v=45', './liftlog-180.png', './liftlog-maskable-512.png', './icon-192.png?v=45', './icon-512.png?v=45'
 ];
 
 self.addEventListener('install', event => {

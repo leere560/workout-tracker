@@ -1,5 +1,5 @@
 {
-  "name": "machine-master-workout-tracker",
+  "name": "liftlog-workout-tracker",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.cjs",

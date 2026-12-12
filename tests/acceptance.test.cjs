@@ -91,3 +91,24 @@ test('offline navigation returns the installed release shell', async () => {
   handlers.fetch({ request: { method: 'GET', mode: 'navigate', url: 'https://example.test/?launch=1' }, respondWith: p => { requested = p; } });
   assert.equal(await requested, shell);
 });
+
+test('LiftLog keeps the installed path and caches correctly sized Home Screen artwork', () => {
+  const html = read('index.html');
+  const assets = vm.runInNewContext(read('sw.js') + '; ASSETS_TO_CACHE;', {
+    self: { addEventListener() {} }
+  });
+  const link = rel => html.match(new RegExp('<link rel="' + rel + '"[^>]*href="([^"]+)"'))[1];
+  const manifest = JSON.parse(read(link('manifest').split('?')[0]));
+  assert.ok(assets.includes('./' + link('manifest')));
+  assert.equal(manifest.name, 'LiftLog');
+  assert.equal(manifest.short_name, manifest.name);
+  assert.equal(manifest.start_url, './index.html');
+  assert.equal(manifest.scope, './');
+  assert.match(html, /name="apple-mobile-web-app-title" content="LiftLog"/);
+  for (const { src, sizes } of [...manifest.icons, { src: link('apple-touch-icon'), sizes: '180x180' }]) {
+    assert.ok(assets.includes('./' + src), src);
+    const png = fs.readFileSync(path.join(root, src.split('?')[0]));
+    assert.equal(png.readUInt32BE(0), 0x89504e47);
+    assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
+  }
+});
