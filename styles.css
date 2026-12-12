@@ -453,13 +453,6 @@ button:disabled {
   transition: width 0.25s ease;
 }
 
-.session-actions-group {
-  position: absolute;
-  top: 6px;
-  right: 0;
-  width: auto;
-}
-
 .finish-btn {
   min-height: 44px;
   padding: 8px 12px;

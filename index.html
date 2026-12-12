@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Track your 5-day machine hypertrophy routine with progressive overload, rest timers, and superset pacing.">
   <title>LiftLog — Workout Tracker</title>
-  <link rel="stylesheet" href="styles.css?v=46">
-  <link rel="stylesheet" href="design.css?v=46">
-  <link rel="stylesheet" href="insights.css?v=46">
-  <link rel="stylesheet" href="routine.css?v=46">
-  <link rel="stylesheet" href="warmups.css?v=46">
-  <link rel="manifest" href="manifest.json?v=46">
-  <link rel="icon" href="icon-192.png?v=46">
+  <link rel="stylesheet" href="styles.css?v=47">
+  <link rel="stylesheet" href="design.css?v=47">
+  <link rel="stylesheet" href="insights.css?v=47">
+  <link rel="stylesheet" href="routine.css?v=47">
+  <link rel="stylesheet" href="warmups.css?v=47">
+  <link rel="manifest" href="manifest.json?v=47">
+  <link rel="icon" href="icon-192.png?v=47">
   <link rel="apple-touch-icon" sizes="180x180" href="liftlog-180.png">
   <meta name="apple-mobile-web-app-title" content="LiftLog">
   <meta name="theme-color" content="#101214">
@@ -25,7 +25,7 @@
   <header class="app-header">
     <div class="header-top">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true"><img src="icon-192.png?v=46" alt="" width="32" height="32"></div>
+        <div class="brand-icon" aria-hidden="true"><img src="icon-192.png?v=47" alt="" width="32" height="32"></div>
         <div>
           <h1 class="brand-title">LiftLog</h1>
           <div class="brand-subtitle">Hypertrophy Routine (5-Day Split)</div>
@@ -52,19 +52,17 @@
     <!-- WORKOUT VIEW -->
     <section id="workoutView">
 
-      <!-- Day Selector Carousel/Grid -->
+      <!-- Workout day and finish action -->
       <div class="day-selector-wrap">
         <div class="day-selector" id="daySelector">
           <!-- Populated dynamically by app.js -->
         </div>
+        <button type="button" class="finish-btn" id="finishWorkoutBtn" aria-label="Finish workout">Finish</button>
       </div>
 
       <!-- Combined progress and exercise overview -->
       <section class="session-bar" aria-label="Session progress and overview">
         <div class="session-info" id="sessionInfo"></div>
-        <div class="session-actions-group">
-          <button type="button" class="finish-btn" id="finishWorkoutBtn">Finish workout</button>
-        </div>
       </section>
 
       <!-- Exercise Cards List -->
@@ -177,18 +175,18 @@
   <input type="file" id="importFileInput" accept=".json,application/json" hidden>
 
   <!-- Scripts -->
-  <script src="routine-data.js?v=46"></script>
-  <script src="src/migrations.js?v=46"></script>
-  <script src="src/storage.js?v=46"></script>
-  <script src="src/progression.js?v=46"></script>
-  <script src="src/timer.js?v=46"></script>
-  <script src="src/view-workout.js?v=46"></script>
-  <script src="src/view-insights.js?v=46"></script>
-  <script src="src/view-routine.js?v=46"></script>
-  <script src="src/focus.js?v=46"></script>
-  <script src="src/warmups.js?v=46"></script>
-  <script src="app.js?v=46"></script>
-  <script src="accessibility.js?v=46"></script>
-  <script src="update-manager.js?v=46"></script>
+  <script src="routine-data.js?v=47"></script>
+  <script src="src/migrations.js?v=47"></script>
+  <script src="src/storage.js?v=47"></script>
+  <script src="src/progression.js?v=47"></script>
+  <script src="src/timer.js?v=47"></script>
+  <script src="src/view-workout.js?v=47"></script>
+  <script src="src/view-insights.js?v=47"></script>
+  <script src="src/view-routine.js?v=47"></script>
+  <script src="src/focus.js?v=47"></script>
+  <script src="src/warmups.js?v=47"></script>
+  <script src="app.js?v=47"></script>
+  <script src="accessibility.js?v=47"></script>
+  <script src="update-manager.js?v=47"></script>
 </body>
 </html>

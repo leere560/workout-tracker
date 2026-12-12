@@ -70,8 +70,8 @@
           navigator.serviceWorker.ready.then(reg => {
             reg.showNotification('Rest Completed', {
               body: 'Time for your next set.',
-              icon: './icon-192.png?v=46',
-              badge: './icon-192.png?v=46',
+              icon: './icon-192.png?v=47',
+              badge: './icon-192.png?v=47',
               vibrate: [250, 100, 250, 100, 400],
               tag: 'rest-timer'
             });
@@ -79,7 +79,7 @@
         } else {
           new Notification('Rest Completed', {
             body: 'Time for your next set.',
-            icon: './icon-192.png?v=46'
+            icon: './icon-192.png?v=47'
           });
         }
       } catch (_) {}

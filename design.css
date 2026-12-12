@@ -20,14 +20,20 @@ button {cursor:pointer}
 .nav-tabs .nav-btn {flex:1;min-height:60px;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted);background:transparent;border:none;box-shadow:none}
 .nav-tabs .nav-btn.active {color:var(--lime)}
 .nav-icon {width:23px;height:23px;flex-basis:23px}
-.day-selector-wrap {margin:0}
-.day-selector {display:block;margin:0}
-#workoutDayPicker {font-size:19px;font-weight:700;letter-spacing:-.5px;border:none;background:var(--bg-primary);padding:0 5px 0 0;width:calc(100% - 110px);max-width:100%;text-overflow:ellipsis}
+.day-selector-wrap {display:flex;align-items:center;gap:16px;margin:0 0 6px}
+.day-selector {position:relative;display:flex;gap:9px;min-width:0;min-height:44px;max-width:100%;border-radius:6px}
+.day-picker-title {font-size:19px;font-weight:700;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day-selector::after {content:"";flex:none;width:8px;height:8px;border:solid var(--text-muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-right:4px}
+/* Keep native iOS selection and accessibility, with a single arrow beside the current title. */
+#workoutDayPicker {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.day-selector:focus-within {outline:2px solid var(--lime);outline-offset:2px}
 .session-bar {border:none;margin:0 0 16px}
-.session-info .workout-overview>summary {padding:3px 0 8px;min-height:45px}
+.session-info .workout-overview>summary {padding:6px 0 8px;min-height:45px}
 .session-summary-line {font-size:14px;align-items:center;margin-bottom:8px}
-.session-completion strong {font-size:15px}
-.session-actions-group {top:-45px}
+.session-completion {white-space:normal}
+.session-completion strong {font-size:15px;white-space:nowrap}
+.session-elapsed {white-space:nowrap}
+.day-selector-wrap .finish-btn {margin-left:auto;flex:none;min-width:68px;min-height:44px;font-size:14px}
 .finish-btn,.finish-btn:hover {background:#23272a;border:0;color:#e6eaef;padding:5px 11px;border-radius:13px;font-size:13px}
 .workout-progress-track {height:5px;background:#34383d}
 .workout-progress-fill {background:var(--lime)}
@@ -142,5 +148,6 @@ button {cursor:pointer}
  .rest-next {margin:10px 0}
 }
 @media (forced-colors:active) {
+ .day-selector:focus-within {outline-color:Highlight}
  .sequence-marks .now,.primary-btn,.set-check-btn {outline:2px solid Highlight}
 }

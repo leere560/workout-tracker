@@ -4,9 +4,11 @@
     if (!this.daySelectorEl) return;
     const todayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()];
     const hasOneTimeToday = this.routine.some(d => d.oneTime && d.title.startsWith(todayName));
-    this.daySelectorEl.innerHTML = `<label class="day-picker-label" for="workoutDayPicker">Workout day</label>
-      <select id="workoutDayPicker" class="day-picker">${this.routine.map((day, idx) =>
-        `<option value="${idx}" ${idx === this.activeDayIndex ? 'selected' : ''}>${this.escapeHtml(day.title)}${day.title.startsWith(todayName) && (!hasOneTimeToday || day.oneTime) ? ' · Today' : ''}</option>`).join('')}</select>`;
+    const titles = this.routine.map(day => this.escapeHtml(day.title) +
+      (day.title.startsWith(todayName) && (!hasOneTimeToday || day.oneTime) ? ' · Today' : ''));
+    this.daySelectorEl.innerHTML = `<span class="day-picker-title" aria-hidden="true">${titles[this.activeDayIndex] || ''}</span>
+      <select id="workoutDayPicker" class="day-picker" aria-label="Workout day">${titles.map((title, idx) =>
+        `<option value="${idx}" ${idx === this.activeDayIndex ? 'selected' : ''}>${title}</option>`).join('')}</select>`;
     document.getElementById('workoutDayPicker')?.addEventListener('change', e => {
       this.saveCurrentSession();
       this.activeDayIndex = Number(e.target.value);
@@ -16,7 +18,7 @@
       this.editingCompletedSet = null;
       this.editingCompletedWarmup = null;
       this.session = this.loadSession();
-      this.renderDaySelector();
+      this.daySelectorEl.querySelector('.day-picker-title').textContent = e.target.selectedOptions[0].text;
       this.renderWorkout();
     });
   },

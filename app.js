@@ -1,5 +1,5 @@
 // Core controller & bootstrap for LiftLog Workout Tracker.
-const APP_BUILD_VERSION = 'Build v46';
+const APP_BUILD_VERSION = 'Build v47';
 
 class WorkoutApp {
   constructor() {
