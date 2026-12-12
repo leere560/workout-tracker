@@ -24,6 +24,7 @@
   renderWorkout() {
     const day = this.routine[this.activeDayIndex];
     if (!day) return;
+    this.prepareAutomaticWarmups?.();
     const orderedExercises = this.getOrderedExercises();
     const core = orderedExercises.filter(ex => !ex.isOptional);
     const total = core.reduce((sum, ex) => sum + (this.session.logs[ex.id] || []).length, 0);
@@ -45,9 +46,8 @@
       }
     }
     const pending = this.pendingRir && orderedExercises.find(ex => ex.id === this.pendingRir.exId);
-    const focus = orderedExercises.find(ex => ex.id === this.focusedExerciseId) || pending || (next && next.ex) || core[0];
-    const visible = focus ? orderedExercises.filter(ex => ex.id === focus.id ||
-      (this.isSupersetEnabled(focus) && this.isSupersetEnabled(ex) && ex.superset.id === focus.superset.id)) : [];
+    const focus = orderedExercises.find(ex => ex.id === this.focusedExerciseId) || next?.ex || pending || core[0];
+    const visible = focus ? [focus] : [];
     const overviewOpen = this.sessionInfoEl?.querySelector?.('.workout-overview')?.open || false;
     const resume = this.getSessionResumeInfo();
     const elapsedText = this.session?.startTime ? this.formatElapsedDuration(this.session.startTime) : '';
@@ -59,11 +59,11 @@
         ${resume.inProgress ? `<div class="session-resume-info">In progress${resume.date ? ` · Started ${this.escapeHtml(new Date(resume.date).toLocaleString())}` : ''}<button type="button" class="secondary-btn start-new-session-btn">Start new workout</button></div>` : ''}
         ${resume.savedDraftId ? '<button type="button" class="secondary-btn restore-draft-btn">Restore previous draft</button>' : ''}
         ${this.session.deload ? `<div class="deload-banner">Deload: ${reducedSets} of ${normalSets} planned sets (${Math.round((normalSets - reducedSets) / normalSets * 100)}% fewer), loads eased 10%.</div>` : ''}
-        <div class="overview-list">${orderedExercises.map(ex => {
+        <div class="overview-list">${this.getExerciseGroups().flatMap(group => this.getSupersetWorkingOrder(group)).map(ex => {
           const sets = this.session.logs[ex.id] || [];
           const pendingEffort = sets.filter(set => set.completed && !set.rirAnswered && set.rir == null).length;
           const skippedCount = sets.filter(set => !set.completed && set.skipped).length;
-          return `<button type="button" class="overview-exercise ${visible.includes(ex) ? 'selected' : ''}" data-exid="${ex.id}"><span>${this.escapeHtml(this.getEffectiveExerciseName(ex.id, ex))}${ex.isOptional ? ' · Optional' : ''}${pendingEffort ? `<small>${pendingEffort} effort ${pendingEffort === 1 ? 'entry' : 'entries'} pending</small>` : ''}${skippedCount ? `<small>${skippedCount} skipped · Select to restore</small>` : ''}</span><span>${sets.filter(set => set.completed).length}/${sets.length}</span></button>`;
+          return `<button type="button" class="overview-exercise ${visible.includes(ex) ? 'selected' : ''}" data-exid="${ex.id}"><span>${this.escapeHtml(this.getEffectiveExerciseName(ex.id, ex))}${ex.isOptional ? ' · Optional' : ''}${this.overviewCue(ex, next)}${pendingEffort ? `<small>${pendingEffort} effort ${pendingEffort === 1 ? 'entry' : 'entries'} pending</small>` : ''}${skippedCount ? `<small>${skippedCount} skipped · Select to restore</small>` : ''}</span><span>${sets.filter(set => set.completed).length}/${sets.length}</span></button>`;
         }).join('')}</div>
       </details>`;
     }
@@ -81,6 +81,7 @@
     ${visible.map(ex => this.renderExerciseCard(ex, ex.isOptional)).join('')}`;
     this.bindWorkoutCardEvents();
     this.startElapsedClock?.();
+    this.presentRestIfNeeded();
   },
 
   renderEffortPrompt(exId, setIdx, set) {
@@ -120,7 +121,6 @@
     const groups = this.getExerciseGroups();
     const groupIndex = groups.findIndex(group => group.some(item => item.id === ex.id));
     const group = groupIndex >= 0 ? groups[groupIndex] : [ex];
-    const isGroupLead = groupIndex >= 0 && group[0].id === ex.id;
     const leadWorkingPartner = enabled ? group.find(item => item.id !== ex.id && item.superset?.leadWorking) : null;
     const warmupFirstPartner = enabled && ex.superset?.leadWorking ? group.find(item => item.id !== ex.id && !item.superset?.leadWorking) : null;
     const groupHasWorkingActivity = group.some(item => (this.session.logs[item.id] || []).some(set => set.completed || set.skipped));
@@ -152,23 +152,18 @@
     const firstPending = sets.find(set => this.isSetPending(set));
     const isBumped = progression.unlocked && firstPending && Number(firstPending.weight) > progression.topWeight;
     const canRemovePending = sets.length > 1 && !sets[sets.length - 1]?.completed;
-    return `<article class="exercise-card focused-card ${allDone ? 'completed' : ''}" id="card_${ex.id}" data-exid="${ex.id}">
+    const header = `<article class="exercise-card focused-card ${allDone ? 'completed' : ''}" id="card_${ex.id}" data-exid="${ex.id}">
       <div class="card-header">
-        ${isGroupLead && groups.length > 1 ? `<div class="card-nav-row"><button type="button" class="secondary-btn card-nav-btn" data-navdir="-1" data-groupidx="${groupIndex}" ${groupIndex <= 0 ? 'disabled' : ''}>← Prev</button><span class="focus-card-eyebrow">Exercise ${position} of ${exerciseCount} · ${this.escapeHtml(ex.muscle)}${isBonus ? ' · Optional' : ''}${enabled ? ` · Superset ${this.escapeHtml(ex.superset.tag)}` : ''}</span><button type="button" class="secondary-btn card-nav-btn" data-navdir="1" data-groupidx="${groupIndex}" ${groupIndex >= groups.length - 1 ? 'disabled' : ''}>Next →</button></div>` : `<div class="focus-card-eyebrow">Exercise ${position} of ${exerciseCount} · ${this.escapeHtml(ex.muscle)}${isBonus ? ' · Optional' : ''}${enabled ? ` · Superset ${this.escapeHtml(ex.superset.tag)}${ex.superset.leadWorking ? ' · Starts working sets' : ''}` : ''}</div>`}
+        <div class="focus-card-eyebrow" tabindex="-1">Exercise ${position} of ${exerciseCount}${isBonus ? ' · Optional' : ''}${enabled ? ' · Superset' : ''}${enabled && ex.superset?.leadWorking ? ' · Starts working sets' : ''}</div>
         <h3 class="exercise-name">${this.escapeHtml(name)}</h3>
         ${swapped && name !== ex.name ? `<div class="muted-text">Alternative for ${this.escapeHtml(ex.name)}</div>` : ''}
         <div class="focus-prescription">${sets.length} sets × ${this.escapeHtml(targetReps)} reps · Rest ${rest}</div>
         <div class="load-convention">Weight in lbs · ${conventionLabel}</div>
-        <div class="exercise-heading-tools">${this.renderWarmupButton(ex)}<button type="button" class="swap-btn secondary-btn" aria-label="Swap equipment" data-exid="${ex.id}" data-exname="${this.escapeHtml(ex.name)}">Swap</button><button type="button" class="machine-taken-btn secondary-btn" data-exid="${ex.id}" ${canDefer ? '' : `disabled aria-describedby="machineTakenHelp_${ex.id}"`}>Machine taken</button></div>
-        ${canDefer ? '' : `<small id="machineTakenHelp_${ex.id}" class="machine-availability-help muted-text">${deferHelp}</small>`}
-        ${supersetFlowCallout}
+        ${this.sequenceStrip(group, ex)}
         <div class="saved-setup-cue" ${!seat && !note ? 'hidden' : ''}><span class="saved-seat-cue">${seat ? `Seat / pin: ${this.escapeHtml(seat)}` : ''}</span><span class="saved-note-cue">${this.escapeHtml(note)}</span></div>
         ${progression.unlocked ? `<div class="progression-callout"><span><strong>+${progression.increment} lb progression</strong> — all ${progression.setsCount} sets hit ${progression.maxReps} reps last session.</span>${firstPending ? `<button type="button" class="bump-weight-btn ${isBumped ? 'revert' : ''}" data-exid="${ex.id}" data-bump="${isBumped ? -progression.increment : progression.increment}">${isBumped ? 'Revert' : 'Apply'} ${progression.increment} lb</button>` : ''}</div>` : ''}
-        <div class="exercise-skip-actions"><button type="button" class="start-rest-btn" data-exid="${ex.id}">Start ${rest} rest</button>${remaining ? `<button type="button" class="skip-exercise-btn" data-exid="${ex.id}" aria-label="Skip remaining sets for ${this.escapeHtml(name)} today">Skip remaining exercise</button>` : ''}${hasSkipped ? `<button type="button" class="restore-skipped-exercise-btn" data-exid="${ex.id}" aria-label="Restore skipped sets for ${this.escapeHtml(name)}">Restore skipped sets</button>` : ''}</div>
-      </div>
-      ${this.renderWarmupSets(ex)}
-      <div class="set-blocks">
-      ${sets.map((set, idx) => {
+      </div>`;
+    const workingRows = sets.map((set, idx) => {
         if (set.skipped && !set.completed) return this.renderSkippedSet(ex.id, set, idx);
         const prev = this.getPreviousSetAt(previous?.sets, idx);
         const target = this.getSetTarget(ex, idx, name);
@@ -196,9 +191,15 @@
           <button type="button" class="set-check-btn" data-exid="${ex.id}" data-setidx="${idx}" data-rest="${rest}" ${needsBaseline && !set.completed ? 'disabled' : ''} aria-pressed="${set.completed}">${set.completed ? '✓ Completed · Undo' : 'Complete set'}</button>
           ${set.completed ? `${this.renderEffortPrompt(ex.id, idx, set)}<button type="button" class="done-editing-set-btn secondary-btn" data-exid="${ex.id}" data-setidx="${idx}">Done editing</button>` : `<button type="button" class="skip-set-btn" data-exid="${ex.id}" data-setidx="${idx}" aria-label="Skip set ${idx + 1} for today">Skip this set</button>`}
         </section>`;
-      }).join('')}</div>
+      });
+    const warmupRows = this.renderWarmupSets(ex, true);
+    return header + this.focusEditors(ex, workingRows, warmupRows) + `
       <details class="exercise-details"><summary>Setup, notes & exercise options</summary>
         <div class="exercise-detail-content">
+        <div class="exercise-heading-tools"><button type="button" class="swap-btn secondary-btn" aria-label="Swap equipment" data-exid="${ex.id}" data-exname="${this.escapeHtml(ex.name)}">Swap</button><button type="button" class="machine-taken-btn secondary-btn" data-exid="${ex.id}" ${canDefer ? '' : `disabled aria-describedby="machineTakenHelp_${ex.id}"`}>Machine taken</button></div>
+        ${canDefer ? '' : `<small id="machineTakenHelp_${ex.id}" class="machine-availability-help muted-text">${deferHelp}</small>`}
+        ${supersetFlowCallout}
+        <div class="exercise-skip-actions"><button type="button" class="start-rest-btn" data-exid="${ex.id}">Start ${rest} rest</button>${remaining ? `<button type="button" class="skip-exercise-btn" data-exid="${ex.id}" aria-label="Skip remaining sets for ${this.escapeHtml(name)} today">Skip remaining exercise</button>` : ''}${hasSkipped ? `<button type="button" class="restore-skipped-exercise-btn" data-exid="${ex.id}" aria-label="Restore skipped sets for ${this.escapeHtml(name)}">Restore skipped sets</button>` : ''}</div>
           <p>${this.escapeHtml(notes || '')}</p>
           ${video ? `<a class="video-link-btn" href="${this.escapeHtml(video)}" target="_blank" rel="noopener noreferrer">Watch form guide ↗</a>` : ''}
           <div class="exercise-option-buttons"><button type="button" class="prev-weight-pill-btn" data-exname="${this.escapeHtml(name)}">Performance history</button></div>
@@ -221,16 +222,9 @@
     return `<section class="${warmup ? 'warmup-row' : 'set-row'} skipped-set-row" data-exid="${exId}" ${warmup ? 'data-warmupidx' : 'data-setidx'}="${index}" aria-label="${label}, skipped for today"><div class="completed-set-summary"><span><strong>${label} · Skipped for today</strong><small>${this.escapeHtml(set.exerciseName || '')}</small></span><button type="button" class="restore-skipped-set-btn" data-exid="${exId}" data-setidx="${index}" data-type="${type}" aria-label="Restore ${label.toLowerCase()}">Restore</button></div></section>`;
   },
 
-  renderWarmupButton(ex) {
-    const added = this.hasWarmupRamp(ex.id);
-    const disabled = added || !this.getWarmupWorkingSet(ex.id);
-    const title = added ? 'Warm-up sets are already on this card' : 'Enter a working load greater than 0 lb first';
-    return `<button type="button" class="warmup-btn secondary-btn" aria-label="${added ? 'Warm-ups added' : 'Add warm-up sets'}" data-exid="${ex.id}" ${disabled ? `disabled title="${title}"` : ''}>${added ? 'Warm-ups ✓' : 'Warm-ups'}</button>`;
-  },
-
-  renderWarmupSets(ex) {
+  renderWarmupSets(ex, asRows = false) {
     const rows = this.getWarmupSets(ex.id);
-    if (!rows.length) return '';
+    if (!rows.length) return asRows ? [] : '';
     const name = this.getEffectiveExerciseName(ex.id, ex);
     const next = this.getNextSet();
     const remaining = rows.filter(set => this.isSetPending(set)).length;
@@ -241,7 +235,7 @@
     const nextWorkingLabel = leadWorkingPartner
       ? `${this.escapeHtml(this.getEffectiveExerciseName(leadWorkingPartner.id, leadWorkingPartner))} Set 1`
       : 'working sets';
-    return `<section class="warmup-sets" aria-label="Warm-up sets for ${this.escapeHtml(name)}"><div class="warmup-section-heading"><strong>Warm-up sets</strong><span>This workout only</span></div>${rows.map((set, idx) => {
+    const markup = rows.map((set, idx) => {
       if (set.skipped && !set.completed) return this.renderSkippedSet(ex.id, set, idx, 'warmup');
       const label = `Warm-up ${this.getWarmupNumber(set, idx)}`;
       const editing = this.editingCompletedWarmup?.exId === ex.id && this.editingCompletedWarmup.setIdx === idx;
@@ -251,8 +245,9 @@
       const increment = Number(this.getExerciseIncrement(ex, set.exerciseName || name)) || 5;
       const warmupConvention = typeof this.getLoadConvention === 'function' ? this.getLoadConvention(set.exerciseName || name) : 'total';
       const warmupPlateHint = typeof this.formatPlateBreakdown === 'function' ? this.formatPlateBreakdown(set.weight, warmupConvention) : '';
-      return `<section class="warmup-row set-block ${active ? 'active-next-set' : ''}" data-exid="${ex.id}" data-warmupidx="${idx}" aria-label="${label}"><div class="set-heading warmup-heading" tabindex="-1"><strong>${label}${active ? ' · Up next' : ''}</strong><span>${set.completed ? 'Completed' : remaining === 1 ? `Rest ${this.formatRest(this.getRestSeconds(ex))} before ${nextWorkingLabel}` : 'Rest 90 sec'}</span></div>${equipment}<div class="set-entry-grid">${[['weight', 'Weight (lb)', increment, 'decimal'], ['reps', 'Reps', 1, 'numeric']].map(([field, fieldLabel, step, mode]) => `<label for="warmup_${field}_${ex.id}_${idx}">${fieldLabel}<span class="stepper-wrap"><button type="button" class="warmup-stepper-btn" data-exid="${ex.id}" data-warmupidx="${idx}" data-field="${field}" data-delta="-${step}" aria-label="Decrease ${label.toLowerCase()} ${field}">−</button><input type="number" id="warmup_${field}_${ex.id}_${idx}" class="warmup-input" data-exid="${ex.id}" data-warmupidx="${idx}" data-field="${field}" value="${this.escapeHtml(String(set[field] ?? ''))}" min="${field === 'weight' ? 0 : 1}" step="${step}" inputmode="${mode}" aria-label="${label} ${field === 'weight' ? 'weight in pounds' : 'reps'}"><button type="button" class="warmup-stepper-btn" data-exid="${ex.id}" data-warmupidx="${idx}" data-field="${field}" data-delta="${step}" aria-label="Increase ${label.toLowerCase()} ${field}">+</button></span></label>`).join('')}</div><div class="plate-breakdown warmup-plate-breakdown" data-exid="${ex.id}" data-warmupidx="${idx}" ${warmupPlateHint ? '' : 'hidden'}>${this.escapeHtml(warmupPlateHint)}</div><button type="button" class="warmup-complete-btn primary-btn" data-exid="${ex.id}" data-warmupidx="${idx}" aria-pressed="${set.completed}">${set.completed ? 'Completed · Undo' : 'Complete warm-up'}</button>${set.completed ? `<button type="button" class="warmup-done-editing-btn secondary-btn" data-exid="${ex.id}" data-warmupidx="${idx}">Done editing</button>` : `<button type="button" class="warmup-remove-btn" data-exid="${ex.id}" data-warmupidx="${idx}" aria-label="Remove ${label.toLowerCase()}">Remove warm-up</button>`}</section>`;
-    }).join('')}</section>`;
+      return `<section class="warmup-row set-block ${active ? 'active-next-set' : ''}" data-exid="${ex.id}" data-warmupidx="${idx}" aria-label="${label}"><div class="set-heading warmup-heading" tabindex="-1"><strong>${label}${active ? ' · Up next' : ''}</strong><span>${set.completed ? 'Completed' : remaining === 1 ? `Rest ${this.formatRest(this.getWarmupRest?.(ex.id, true) ?? this.getRestSeconds(ex))} before ${nextWorkingLabel}` : `Rest ${this.formatRest(this.getWarmupRest?.(ex.id, false) ?? 90)}`}</span></div>${equipment}<div class="set-entry-grid">${[['weight', 'Weight (lb)', increment, 'decimal'], ['reps', 'Reps', 1, 'numeric']].map(([field, fieldLabel, step, mode]) => `<label for="warmup_${field}_${ex.id}_${idx}">${fieldLabel}<span class="stepper-wrap"><button type="button" class="warmup-stepper-btn" data-exid="${ex.id}" data-warmupidx="${idx}" data-field="${field}" data-delta="-${step}" aria-label="Decrease ${label.toLowerCase()} ${field}">−</button><input type="number" id="warmup_${field}_${ex.id}_${idx}" class="warmup-input" data-exid="${ex.id}" data-warmupidx="${idx}" data-field="${field}" value="${this.escapeHtml(String(set[field] ?? ''))}" min="${field === 'weight' ? 0 : 1}" step="${step}" inputmode="${mode}" aria-label="${label} ${field === 'weight' ? 'weight in pounds' : 'reps'}"><button type="button" class="warmup-stepper-btn" data-exid="${ex.id}" data-warmupidx="${idx}" data-field="${field}" data-delta="${step}" aria-label="Increase ${label.toLowerCase()} ${field}">+</button></span></label>`).join('')}</div><div class="plate-breakdown warmup-plate-breakdown" data-exid="${ex.id}" data-warmupidx="${idx}" ${warmupPlateHint ? '' : 'hidden'}>${this.escapeHtml(warmupPlateHint)}</div><button type="button" class="warmup-complete-btn primary-btn" data-exid="${ex.id}" data-warmupidx="${idx}" aria-pressed="${set.completed}">${set.completed ? 'Completed · Undo' : 'Complete warm-up'}</button>${set.completed ? `<button type="button" class="warmup-done-editing-btn secondary-btn" data-exid="${ex.id}" data-warmupidx="${idx}">Done editing</button>` : `<button type="button" class="warmup-remove-btn" data-exid="${ex.id}" data-warmupidx="${idx}" aria-label="Remove ${label.toLowerCase()}">Remove warm-up</button>`}</section>`;
+    });
+    return asRows ? markup : '<div class="warmup-sets"><strong>Warm-ups · This workout only</strong>' + markup.join('') + '</div>';
   },
 
   bindWorkoutCardEvents() {
@@ -272,17 +267,6 @@
         }
       });
     });
-    this.exerciseListEl.querySelectorAll?.('.card-nav-btn').forEach(button => {
-      button.addEventListener('click', () => {
-        const groups = this.getExerciseGroups();
-        const target = groups[Number(button.dataset.groupidx) + Number(button.dataset.navdir)];
-        if (!target) return;
-        this.focusedExerciseId = target[0].id;
-        this.renderWorkout();
-        const card = this.exerciseListEl.querySelector?.(`#card_${target[0].id}`);
-        card?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-      });
-    });
     this.exerciseListEl.querySelector?.('.dismiss-onetime-btn')?.addEventListener('click', buttonEvent => {
       const dayId = buttonEvent.currentTarget.dataset.dayid;
       this.dismissOneTimeWorkout(dayId);
@@ -292,6 +276,7 @@
     this.sessionInfoEl?.querySelector?.('.restore-draft-btn')?.addEventListener('click', () => this.restoreSavedDraft(this.getSessionResumeInfo().savedDraftId));
     this.sessionInfoEl?.querySelectorAll?.('.overview-exercise').forEach(button => {
       button.addEventListener('click', () => {
+        this.editingCompletedWarmup = this.editingCompletedSet = null;
         this.focusedExerciseId = button.dataset.exid;
         this.renderWorkout();
         const overview = this.sessionInfoEl.querySelector('.workout-overview');
@@ -326,7 +311,7 @@
         const details = input.closest('details');
         const exId = details.closest('.exercise-card').dataset.exid;
         this.renderWorkout();
-        const replacement = this.exerciseListEl.querySelector(`#card_${exId} details`);
+        const replacement = this.exerciseListEl.querySelector(`#card_${exId} .exercise-details`);
         if (replacement) replacement.open = true;
       });
     });
@@ -354,6 +339,7 @@
     });
 
     this.bindWarmupEvents();
+    this.bindFocusControls();
 
     this.exerciseListEl.querySelectorAll?.('.swap-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -523,47 +509,7 @@
   },
 
   updateNowLiftingHUD() {
-    const dock = typeof document !== 'undefined' ? document.getElementById('nowLiftingDock') : null;
-    if (!dock) return;
-    const next = this.activeView === 'workout' && this.session ? this.getNextSet() : null;
-    if (!next) {
-      dock.hidden = true;
-      this._activeSetObserver?.disconnect();
-      return;
-    }
-    const set = (next.type === 'warmup' ? this.session.warmups : this.session.logs)[next.ex.id][next.setIdx];
-    const name = this.getEffectiveExerciseName(next.ex.id, next.ex);
-    const swap = this.session.swaps && this.session.swaps[next.ex.id];
-    const targetReps = (swap && swap.targetReps) || next.ex.targetReps;
-    const titleEl = document.getElementById('nowLiftingTitle');
-    const metaEl = document.getElementById('nowLiftingMeta');
-    const number = next.type === 'warmup' ? this.getWarmupNumber(set, next.setIdx) : next.setIdx + 1;
-    if (titleEl) titleEl.textContent = name;
-    if (metaEl) metaEl.textContent = `Next: ${next.type === 'warmup' ? 'warm-up' : 'set'} ${number} · ${next.type === 'warmup' ? set.reps : targetReps} reps · ${set.weight === null || set.weight === '' ? 'Enter load' : set.weight + ' lb'}`;
-    dock.dataset.activeExid = next.ex.id;
-    dock.hidden = false;
-    this.observeActiveSetVisibility(dock, next);
-  },
-
-  observeActiveSetVisibility(dock, next) {
-    this._activeSetObserver?.disconnect();
-    if (!dock || !next || typeof IntersectionObserver !== 'function') return;
-    const activeEl = this.exerciseListEl?.querySelector?.('.active-next-set');
-    if (!activeEl) {
-      dock.hidden = false;
-      return;
-    }
-    const rect = activeEl.getBoundingClientRect?.();
-    if (rect && typeof window !== 'undefined') {
-      const vh = window.visualViewport?.height || window.innerHeight;
-      dock.hidden = rect.top >= 56 && rect.bottom <= vh - 80;
-    }
-    this._activeSetObserver = new IntersectionObserver(entries => {
-      const entry = entries[0];
-      if (!entry || this.activeView !== 'workout' || !this.getNextSet()) return;
-      dock.hidden = entry.isIntersecting;
-    }, { threshold: 0.35, rootMargin: '-56px 0px -80px 0px' });
-    this._activeSetObserver.observe(activeEl);
+    this.refreshLogLabels();
   },
 
   revealWorkoutSet(exId, setIdx, focus = false, automatic = false, type = 'working') {
@@ -573,6 +519,8 @@
       ? `.warmup-row[data-exid="${exId}"][data-warmupidx="${setIdx}"]`
       : `.set-row[data-exid="${exId}"][data-setidx="${setIdx}"]`);
     if (!row) return;
+    const other = row.closest?.('.other-sets');
+    if (other) other.open = true;
     const dock = document.querySelector('.workout-dock');
     const dockRect = dock?.getBoundingClientRect();
     const viewportHeight = window.visualViewport?.height || window.innerHeight;
@@ -590,32 +538,14 @@
 
   jumpToActiveExercise({ automatic = false } = {}) {
     if (document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
-    if (automatic && this.pendingRir) {
-      const { exId, setIdx } = this.pendingRir;
-      const set = this.session.logs[exId]?.[setIdx];
-      if (set?.completed && !set.rirAnswered && set.rir == null) {
-        this.focusedExerciseId = exId;
-        this.renderWorkout();
-        this.revealWorkoutSet(exId, setIdx, true, true);
-        return;
-      }
+    if (document.getElementById?.('restView')?.open) return;
+    if (this.focusedExerciseId || this.editingCompletedSet || this.editingCompletedWarmup) {
+      this.focusedExerciseId = this.editingCompletedSet = this.editingCompletedWarmup = null;
+      this.renderWorkout();
     }
-    const next = this.getNextSet();
-    if (!next) {
-      const effort = this.pendingRir && this.exerciseListEl.querySelector?.(`.rir-selector-row[data-exid="${this.pendingRir.exId}"][data-setidx="${this.pendingRir.setIdx}"]`);
-      if (effort) { effort.scrollIntoView({ block: 'center', behavior: 'instant' }); effort.focus({ preventScroll: true }); }
-      else {
-        const finish = this.exerciseListEl.querySelector?.('.review-finish-btn') || this.exerciseListEl.querySelector?.('.restore-skipped-set-btn');
-        if (finish) { finish.scrollIntoView({ block: 'center', behavior: 'instant' }); finish.focus({ preventScroll: true }); }
-      }
-      return;
-    }
-    const selector = next.type === 'warmup'
-      ? `.warmup-row[data-exid="${next.ex.id}"][data-warmupidx="${next.setIdx}"]`
-      : `.set-row[data-exid="${next.ex.id}"][data-setidx="${next.setIdx}"]`;
-    this.focusedExerciseId = next.ex.id;
-    if (!this.exerciseListEl.querySelector?.(selector)) this.renderWorkout();
-    this.revealWorkoutSet(next.ex.id, next.setIdx, true, automatic, next.type);
+    const target = this.exerciseListEl.querySelector?.('.review-finish-btn, .focus-card-eyebrow');
+    target?.focus?.({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: automatic ? 'instant' : 'auto' });
   },
 
   openSwapModal(exId, exName) {
@@ -1043,6 +973,7 @@
         <p>${this.escapeHtml(currentDay.title)}</p>
       </div>
 
+      ${this.sessionHighlights(workoutRecord)}
       <div class="stats-grid">
         <div class="stat-box">
           <div class="stat-val">${totalVolume.toLocaleString()}</div>
@@ -1091,6 +1022,9 @@
     document.getElementById('reopenSummaryBtn')?.addEventListener('click', () => this.reopenWorkout(workoutRecord.id));
     document.getElementById('finishSummaryBtn')?.addEventListener('click', () => {
       this.closeModal(this.summaryModalEl);
+      this.progressTab = 'history';
+      this.historyQuery = this.historyDay = this.historyDate = this.historyMonth = '';
+      this.historyRecordsOnly = false;
       document.querySelector('[data-view="analytics"]')?.click();
     });
 

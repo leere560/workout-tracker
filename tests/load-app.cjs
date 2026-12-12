@@ -11,6 +11,8 @@ const APP_SCRIPTS = [
   'src/view-workout.js',
   'src/view-insights.js',
   'src/view-routine.js',
+  'src/focus.js',
+  'src/warmups.js',
   'app.js',
 ];
 

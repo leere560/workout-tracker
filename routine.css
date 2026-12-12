@@ -1,0 +1,154 @@
+/* Routine uses a read-only day sheet until the user opens Edit day. */
+#routineEditor .rd-shell {
+  display: block;
+  max-width: 690px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  --rd-pair: #c6b3ff;
+}
+
+.rd-shell .rd-line,
+.rd-info > summary,
+.rd-shell .rd-user-actions,
+.rd-editor-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+
+.rd-shell #programOverviewHeading,
+.rd-shell #settingsBackupHeading {
+  font-size: clamp(1.8rem, 6vw, 2rem);
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.rd-shell #settingsBackupHeading { margin: 8px 0 17px; }
+.rd-shell small, .rd-shell .rd-prescription small { color: var(--text-muted); }
+.rd-shell button { min-height: 44px; min-width: 44px; }
+.rd-shell :is(#routineSettingsBtn, #routineBackBtn, #editDayBtn, .rd-open-settings, .rd-reminder) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  gap: 7px;
+  color: var(--accent-blue);
+  border: none;
+  background: transparent;
+  font-weight: 600;
+}
+.rd-shell #routineSettingsBtn {
+  background: var(--bg-card);
+  border-radius: 50%;
+  color: var(--text-primary);
+}
+.rd-shell .rd-open-settings { width: 100%; }
+.rd-shell .rd-reminder { color: #fdd387; display: flex; }
+
+.rd-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 15px 0 12px;
+}
+.rd-shell .rd-days button {
+  flex: 1 1 48px;
+  min-height: 46px;
+  font-size: .94rem;
+  line-height: 1.25;
+  padding: 8px 4px;
+  font-weight: 600;
+  background: #25292d;
+  border: 0;
+  border-radius: 13px;
+  color: var(--text-primary);
+}
+.rd-shell .rd-days button[aria-pressed=true],
+.rd-shell .rd-sequence > span:first-child {
+  background: var(--accent-blue);
+  color: #161e0b;
+}
+.rd-shell .rd-days button:nth-child(n+6) { flex-basis: 100%; }
+.rd-shell .rd-title { margin: 8px 0 0; }
+.rd-shell .rd-title h3 { font-size: 1.45rem; letter-spacing: -.025em; }
+.rd-shell #editDayBtn { white-space: nowrap; }
+.rd-shell .routine-exercise-list { margin: 7px 0 12px; padding: 0; }
+.rd-group { border-bottom: 1px solid var(--border-color); }
+.rd-info.program-day { border: 0; }
+.rd-info + .rd-info, .rd-editor-item + .rd-editor-item { border-top: 1px solid var(--border-color); }
+.rd-info > summary { list-style: none; cursor: pointer; min-height: 57px; padding: 8px 0; }
+.rd-info > summary::-webkit-details-marker { display: none; }
+.rd-info > summary > span:last-child { font-size: 20px; line-height: 1; color: var(--text-muted); }
+.rd-info[open] > summary > span:last-child { transform: rotate(90deg); }
+.rd-prescription { display: grid; gap: 2px; font-size: .95rem; line-height: 1.3; }
+.rd-shell .rd-prescription small { font-weight: 400; font-size: .825rem; margin: 0; }
+.rd-detail { padding: 0 0 12px; }
+.rd-shell .rd-detail p { margin: 6px 0 10px; }
+.rd-shell .rd-detail .rd-warm { margin-top: 4px; }
+.rd-group.rd-pair, .rd-review {
+  background: var(--bg-card);
+  border-radius: 17px;
+  padding: 13px 15px;
+  margin: 9px 0;
+  border: 1px solid var(--border-color);
+}
+.rd-pair-head {
+  color: var(--rd-pair);
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  font-size: .72rem;
+  letter-spacing: .105em;
+  font-weight: 700;
+}
+.rd-sequence { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.rd-sequence > span {
+  display: grid;
+  place-items: center;
+  flex: 1 1 31px;
+  height: 33px;
+  border-radius: 8px;
+  background: #2a2e32;
+  color: #c2c9d0;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.rd-sequence > span:nth-child(2) { background: #342d43; color: var(--rd-pair); }
+
+.rd-shell .rd-user-actions {
+  padding: 8px 0;
+  margin: 10px 0;
+  background: var(--bg-primary);
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 2;
+}
+.rd-user-actions button { flex: 1 1 0; min-width: 0; }
+.rd-user-actions button:disabled { opacity: .5; cursor: default; }
+.rd-shell .rd-moves { justify-content: end; margin: 9px 0; }
+.rd-moves small { margin-right: auto; }
+.rd-moves .move-routine-ex-btn { width: 44px; padding: 0; font-size: 1.1rem; }
+.rd-editor-item { flex-wrap: wrap; padding: 9px 0; }
+.rd-editor-item .rd-prescription { flex: 1 1 170px; }
+.rd-editor-item .routine-exercise-actions { margin-left: auto; }
+.rd-review .rd-line { padding: 5px 0; }
+.rd-review b { color: var(--accent-blue); }
+.rd-shell .rd-review p:last-child { margin-bottom: 0; }
+
+.routine-editor-form :is(.form-group, .form-row-two, .onetime-day-group) { min-width: 0; }
+.routine-editor-form :is(input:not([type=checkbox]), select, textarea) { font-size: 16px; min-height: 44px; }
+.routine-editor-form .restore-settings-choice { min-height: 44px; }
+.routine-editor-form textarea.form-control { min-height: 84px; font-family: inherit; }
+.routine-editor-form .form-group { margin-bottom: 3px; }
+.routine-editor-form .form-row-two { grid-template-columns: 1fr 1fr; gap: 9px; }
+.routine-editor-form .form-control { padding: 9px; }
+.routine-editor-form .form-group label { font-size: .84rem; }
+.routine-editor-form :is(.form-control, .form-row-two) { min-width: 0; }
+.rd-shell .rd-user-actions + .routine-exercise-list :is(button,summary) { scroll-margin-top: 76px; scroll-margin-bottom: var(--nav-space); }
+@media (max-width: 359px) { .routine-editor-form .form-row-two { grid-template-columns: minmax(0, 1fr); } }
+.rd-shell .switch { flex-shrink: 0; }
+.rd-shell .insight-panel { border-radius: 16px; }
+.rd-shell .setting-row { gap: 12px; }
+.rd-shell .insight-panel > summary { padding: 10px 0; }
+.rd-shell summary:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }

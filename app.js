@@ -1,5 +1,5 @@
 // Core controller & bootstrap for Machine Master Workout Tracker.
-const APP_BUILD_VERSION = 'Build v43';
+const APP_BUILD_VERSION = 'Build v44';
 
 class WorkoutApp {
   constructor() {
@@ -80,6 +80,7 @@ class WorkoutApp {
       }
     });
 
+    document.body.dataset.view = this.activeView;
     this.restoreActiveTimer();
     this.render();
     this.showSessionResumePrompt();
@@ -202,6 +203,8 @@ class WorkoutApp {
 
   switchMainView(view) {
     this.activeView = view;
+    document.body?.setAttribute?.("data-view", view);
+    if (typeof window !== 'undefined') window.scrollTo?.(0, 0);
     const workoutView = document.getElementById('workoutView');
     const analyticsView = document.getElementById('analyticsView');
     const routineView = document.getElementById('routineView');
@@ -535,6 +538,7 @@ class WorkoutApp {
     const set = (type === 'warmup' ? this.session?.warmups : this.session?.logs)?.[exId]?.[setIdx];
     if (!set || set.completed || Boolean(set.skipped) === skipped) return false;
     if (!this.saveSessionFlowChange(() => {
+      if (type === 'warmup') this.getWarmupSets(exId).forEach(row => delete row.autoWarmup);
       if (skipped) set.skipped = true;
       else delete set.skipped;
     }, false)) return false;
@@ -546,10 +550,13 @@ class WorkoutApp {
     const sets = [...(this.session?.logs?.[exId] || []), ...this.getWarmupSets(exId)];
     const affected = sets.filter(set => !set.completed && Boolean(set.skipped) !== skipped);
     if (!affected.length) return false;
-    if (!this.saveSessionFlowChange(() => affected.forEach(set => {
-      if (skipped) set.skipped = true;
-      else delete set.skipped;
-    }), false)) return false;
+    if (!this.saveSessionFlowChange(() => {
+      this.getWarmupSets(exId).forEach(row => delete row.autoWarmup);
+      affected.forEach(set => {
+        if (skipped) set.skipped = true;
+        else delete set.skipped;
+      });
+    }, false)) return false;
     this.afterSkipChange();
     return true;
   }
@@ -642,6 +649,15 @@ class WorkoutApp {
       this.showToast(validationError);
       return;
     }
+    // A brand new machine may get its first usable baseline from this editor.
+    // Offer the newly calculable warm-ups before recording an actual working set.
+    if (!setObj.completed && this.getNextSet()?.ex.id === exId &&
+        this.prepareAutomaticWarmups() && this.getNextSet()?.type === 'warmup') {
+      this.focusedExerciseId = null;
+      this.renderWorkout();
+      this.showToast('Warm-ups are ready. Complete or skip them before the first working set.');
+      return;
+    }
 
     if (!this.saveSessionFlowChange(() => {
       setObj.completed = !setObj.completed;
@@ -707,10 +723,10 @@ class WorkoutApp {
       targetReps: activeSwap?.targetReps || ex.targetReps,
       needsBaseline: !Number.isFinite(weight)
     }), false)) return false;
-    const detailsOpen = Boolean(this.exerciseListEl?.querySelector?.(`#card_${exId} details`)?.open);
+    const detailsOpen = Boolean(this.exerciseListEl?.querySelector?.(`#card_${exId} .exercise-details`)?.open);
     this.renderWorkout();
     if (detailsOpen) {
-      const replacement = this.exerciseListEl?.querySelector?.(`#card_${exId} details`);
+      const replacement = this.exerciseListEl?.querySelector?.(`#card_${exId} .exercise-details`);
       if (replacement) replacement.open = true;
     }
     this.updateNowLiftingHUD();
@@ -728,44 +744,13 @@ class WorkoutApp {
     if (!this.saveSessionFlowChange(() => list.pop(), false)) return false;
     if (this.pendingRir?.exId === exId && this.pendingRir.setIdx >= list.length) this.pendingRir = null;
     if (this.editingCompletedSet?.exId === exId && this.editingCompletedSet.setIdx >= list.length) this.editingCompletedSet = null;
-    const detailsOpen = Boolean(this.exerciseListEl?.querySelector?.(`#card_${exId} details`)?.open);
+    const detailsOpen = Boolean(this.exerciseListEl?.querySelector?.(`#card_${exId} .exercise-details`)?.open);
     this.renderWorkout();
     if (detailsOpen) {
-      const replacement = this.exerciseListEl?.querySelector?.(`#card_${exId} details`);
+      const replacement = this.exerciseListEl?.querySelector?.(`#card_${exId} .exercise-details`);
       if (replacement) replacement.open = true;
     }
     this.updateNowLiftingHUD();
-    return true;
-  }
-
-  addWarmupSets(exId) {
-    const ex = this.findExerciseById(exId);
-    if (!ex || this.hasWarmupRamp(exId)) return false;
-    const workingSet = this.getWarmupWorkingSet(exId);
-    if (!workingSet) {
-      this.showToast('Enter a working load greater than 0 lb for this equipment before adding warm-ups.');
-      return false;
-    }
-    const name = this.getEffectiveExerciseName(exId, ex);
-    const increment = Number(this.getExerciseIncrement(ex, name)) || 5;
-    const weight = Number(workingSet.weight);
-    const ramp = [[0.5, 10], [0.7, 5], [0.85, 2]].map(([portion, reps], index) => ({
-      setNum: index + 1,
-      type: 'warmup',
-      weight: Number(Math.min(weight, Math.max(0, Math.round(weight * portion / increment) * increment)).toFixed(4)),
-      reps,
-      completed: false,
-      exerciseName: name
-    }));
-    if (!this.saveSessionFlowChange(() => {
-      this.session.warmups ||= {};
-      this.session.warmups[exId] = [...this.getWarmupSets(exId), ...ramp];
-    })) return false;
-    this.focusedExerciseId = exId;
-    this.renderWorkout();
-    this.updateNowLiftingHUD();
-    const firstWarmup = this.getNextWarmup(exId);
-    this.revealWorkoutSet(exId, firstWarmup.setIdx, true, true, 'warmup');
     return true;
   }
 
@@ -776,7 +761,7 @@ class WorkoutApp {
     const parsed = blank ? NaN : Number(rawValue);
     const value = blank ? (field === 'weight' ? null : '') : Number.isFinite(parsed) ? parsed : String(rawValue);
     if (set[field] === value) return true;
-    if (!this.saveSessionFlowChange(() => { set[field] = value; })) return false;
+    if (!this.saveSessionFlowChange(() => { set[field] = value; delete set.autoWarmup; })) return false;
     const input = this.exerciseListEl?.querySelector?.(`.warmup-input[data-exid="${exId}"][data-warmupidx="${setIdx}"][data-field="${field}"]`);
     if (input && document.activeElement !== input) input.value = value ?? '';
     if (field === 'weight') {
@@ -802,6 +787,7 @@ class WorkoutApp {
     const completed = !set.completed;
     if (!this.saveSessionFlowChange(() => {
       set.completed = completed;
+      delete set.autoWarmup;
       if (completed) {
         set.weight = Number(set.weight);
         set.reps = Number(set.reps);
@@ -811,7 +797,7 @@ class WorkoutApp {
     this.editingCompletedWarmup = null;
     if (completed) {
       const finalWarmup = !this.getWarmupSets(exId).some(row => this.isSetPending(row));
-      const seconds = finalWarmup ? this.getRestSeconds(ex) : 90;
+      const seconds = this.getWarmupRest(exId, finalWarmup, set);
       this.triggerHaptic([40]);
       this._pendingTimerSource = { exId, setIdx, type: 'warmup' };
       this.startTimer(seconds, finalWarmup ? (this.isSupersetEnabled(ex) ? 0 : 120) : 90);
@@ -829,7 +815,11 @@ class WorkoutApp {
   removeWarmupSet(exId, setIdx) {
     const set = this.getWarmupSets(exId)[setIdx];
     if (!set || set.completed) return false;
-    if (!this.saveSessionFlowChange(() => { this.session.warmups[exId].splice(setIdx, 1); })) return false;
+    if (!this.saveSessionFlowChange(() => {
+      this.session.warmups[exId].splice(setIdx, 1);
+      const name = this.getEffectiveExerciseName(exId);
+      this.session.warmupOmissions = { ...this.session.warmupOmissions, [exId]: name };
+    })) return false;
     this.editingCompletedWarmup = null;
     this.renderWorkout();
     this.updateNowLiftingHUD();

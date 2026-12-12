@@ -104,6 +104,10 @@
     this.timer.remaining = seconds;
     this.timer.active = true;
     this.timer.source = source;
+    if (source) {
+      this.timer.sessionId = this.session?.id;
+      this.restRequested = source.type !== 'manual';
+    }
 
     localStorage.setItem(this.storageKeys.timerTargetEnd, String(targetEndTime));
     localStorage.setItem(this.storageKeys.timerTotalDuration, String(seconds));
@@ -193,6 +197,9 @@
       clearInterval(this.timer.intervalId);
       this.timer.intervalId = null;
     }
+    this.restRequested = false;
+    const rest = typeof document !== 'undefined' && document.getElementById?.('restView');
+    if (rest?.open) rest.close?.();
     this.timer.active = false;
     this.timer.source = null;
     if (this.activeView !== 'workout' || !this.wakeLockEnabled) {
@@ -262,6 +269,7 @@
     if (minus && minus !== skip) {
       minus.disabled = this.timer.active && this.timer.targetEndTime <= minEnd;
     }
+    this.updateRestView?.();
   },
 
   playTimerAlarm() {

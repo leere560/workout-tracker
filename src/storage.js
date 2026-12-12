@@ -531,7 +531,11 @@
     const flowValid = session =>
       (session.lastInteractionAt === undefined || session.lastInteractionAt === null || (typeof session.lastInteractionAt === 'string' && Number.isFinite(Date.parse(session.lastInteractionAt)))) &&
       (session.exerciseOrder === undefined || (Array.isArray(session.exerciseOrder) && session.exerciseOrder.every(id => typeof id === 'string') && new Set(session.exerciseOrder).size === session.exerciseOrder.length)) &&
+      (session.warmupOmissions === undefined || (object(session.warmupOmissions) && Object.values(session.warmupOmissions).every(name => typeof name === 'string'))) &&
       (session.warmups === undefined || (object(session.warmups) && Object.values(session.warmups).every(sets => draftSetsValid(sets) && sets.every(set =>
+        (set.autoWarmup === undefined || typeof set.autoWarmup === 'boolean') &&
+        (set.rest === undefined || (Number.isInteger(set.rest) && set.rest >= 90 && set.rest <= 3600)) &&
+        (set.finalRest == null || (Number.isInteger(set.finalRest) && set.finalRest > 0 && set.finalRest <= 3600)) &&
         (set.completed === undefined || typeof set.completed === 'boolean') &&
         (set.setNum === undefined || (Number.isInteger(set.setNum) && set.setNum > 0)) &&
         (set.exerciseName === undefined || typeof set.exerciseName === 'string')))));
@@ -546,7 +550,9 @@
     if (data.lastActiveDay != null && typeof data.lastActiveDay !== 'string') throw new Error('Invalid last active day');
     ['machineSettings', 'equipmentSettings', 'exerciseNotes', 'lastWeights', 'exercisePreferences', 'timer'].forEach(key => { if (data[key] !== undefined && !object(data[key])) throw new Error(`Invalid ${key} in backup`); });
     if (data.equipmentSettings && !this.isEquipmentSettingsMap(data.equipmentSettings)) throw new Error('Invalid equipment settings');
-    if (data.exercisePreferences && !Object.values(data.exercisePreferences).every(pref => object(pref) && (pref.increment === undefined || [1, 2.5, 5, 10].includes(pref.increment)))) throw new Error('Invalid exercise preferences');
+    if (data.exercisePreferences && !Object.values(data.exercisePreferences).every(pref => object(pref) &&
+        (pref.increment === undefined || [1, 2.5, 5, 10].includes(pref.increment)) &&
+        (pref.warmup === undefined || this.isWarmupTemplate(pref.warmup)))) throw new Error('Invalid exercise preferences');
     if (data.lastWeights && !Object.values(data.lastWeights).every(entry => object(entry) && Array.isArray(entry.sets) && setsValid(entry.sets.filter(Boolean)))) throw new Error('Invalid previous weights');
     if (data.deloadActive !== undefined && typeof data.deloadActive !== 'boolean') throw new Error('Invalid deload setting');
     if (data.deloadStartDate !== undefined && (!Number.isFinite(data.deloadStartDate) || data.deloadStartDate < 0)) throw new Error('Invalid deload start');
@@ -579,7 +585,15 @@
     });
     const merged = {};
     ['machineSettings', 'equipmentSettings', 'exerciseNotes', 'exercisePreferences'].forEach(key => {
-      merged[key] = restoreSettings ? { ...(this[key] || {}), ...(data[key] || {}) } : { ...(data[key] || {}), ...(this[key] || {}) };
+      const primary = (restoreSettings ? data[key] : this[key]) || {};
+      const secondary = (restoreSettings ? this[key] : data[key]) || {};
+      merged[key] = { ...secondary, ...primary };
+      // The same machine may have a local increment and a warm-up plan from another device.
+      if (key === 'exercisePreferences') {
+        for (const [name, preference] of Object.entries(primary)) {
+          if (Object.hasOwn(secondary, name)) merged[key][name] = { ...secondary[name], ...preference };
+        }
+      }
       const storageKey = this.storageKeys[key] || (key === 'equipmentSettings' ? 'gym_equipment_settings_v1' : null);
       if (storageKey) writes.set(storageKey, JSON.stringify(merged[key]));
     });
@@ -667,6 +681,8 @@
       this.closeModal(this.summaryModalEl);
       this.showToast(`Restore complete. Added ${plan.summary.added} workouts; ${plan.summary.retained} recovery drafts retained.`);
       this.render();
+      if (this.activeView === 'routine') this.renderRoutineEditor();
+      if (this.activeView === 'analytics') this.renderAnalytics();
       return true;
     } catch (error) {
       this.showToast(`Could not restore backup: ${error.message || 'Storage unavailable'}`);

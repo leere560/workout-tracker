@@ -258,7 +258,9 @@
     return Boolean(session.startTime || Object.values(session.logs).some(sets => sets.some(s => s.completed)) ||
       (!session.initialLogs && Object.values(session.logs).some(sets => sets.length)) ||
       (session.initialLogs && JSON.stringify(session.logs) !== JSON.stringify(session.initialLogs)) ||
-      Object.values(session.warmups || {}).some(sets => Array.isArray(sets) && sets.length) || orderChanged ||
+      // Merely viewing a suggested ramp is not a workout or a recoverable draft.
+      Object.values(session.warmups || {}).some(sets => Array.isArray(sets) &&
+        sets.some(set => !set?.autoWarmup || set.completed || set.skipped)) || orderChanged ||
       Object.values(session.disabledSupersets || {}).some(Boolean) ||
       Object.keys(session.swaps || {}).length);
   },
@@ -666,20 +668,29 @@
     return [...leaders, ...group.filter(ex => !ex?.superset?.leadWorking)];
   },
 
-  getNextSet() {
-    for (const group of this.getExerciseGroups()) {
-      for (const candidate of group) {
-        const warmup = this.getNextWarmup(candidate.id);
-        if (warmup) return warmup;
-      }
-      const workingGroup = this.getSupersetWorkingOrder(group);
-      const maxSets = Math.max(0, ...workingGroup.map(candidate => this.session?.logs?.[candidate.id]?.length || 0));
-      for (let setIdx = 0; setIdx < maxSets; setIdx++) {
-        for (const candidate of workingGroup) {
-          const set = this.session?.logs?.[candidate.id]?.[setIdx];
-          if (this.isSetPending(set)) return { ex: candidate, setIdx, type: 'working' };
+  // Logging, the sequence strip and the rest preview share one order.
+  *sessionSequence(groups = this.getExerciseGroups()) {
+    for (const group of groups) {
+      for (const ex of group) {
+        const rows = this.getWarmupSets(ex.id);
+        for (let setIdx = 0; setIdx < rows.length; setIdx++) {
+          yield { ex, setIdx, type: 'warmup', row: rows[setIdx] };
         }
       }
+      const working = this.getSupersetWorkingOrder(group);
+      const count = Math.max(0, ...working.map(ex => this.session.logs[ex.id]?.length || 0));
+      for (let setIdx = 0; setIdx < count; setIdx++) {
+        for (const ex of working) {
+          const row = this.session.logs[ex.id]?.[setIdx];
+          if (row) yield { ex, setIdx, type: 'working', row };
+        }
+      }
+    }
+  },
+
+  getNextSet() {
+    for (const { ex, setIdx, type, row } of this.sessionSequence()) {
+      if (this.isSetPending(row)) return { ex, setIdx, type };
     }
     return null;
   },
@@ -852,13 +863,14 @@
     return direct.length ? { direct, indirect } : null;
   },
 
-  calculateWeeklyVolume(now = Date.now()) {
+  calculateWeeklyVolume(now = Date.now(), onContribution = null) {
     const muscles = ['Chest', 'Back / Lats', 'Front Delts', 'Side Delts', 'Rear Delts', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves', 'Abs / Core'];
     const makeTotals = () => Object.fromEntries(muscles.map(m => [m, { direct: 0, indirect: 0 }]));
     const result = { planned: makeTotals(), completed: makeTotals(), unmapped: new Set() };
     const add = (kind, name, muscle, count) => {
       const mapping = this.getExerciseMuscleCredits(name, muscle);
       if (!mapping) { result.unmapped.add(name); return; }
+      onContribution?.(kind, name, mapping, count);
       mapping.direct.forEach(m => { if (result[kind][m]) result[kind][m].direct += count; });
       Object.entries(mapping.indirect).forEach(([m, credit]) => { if (result[kind][m]) result[kind][m].indirect += count * credit; });
     };

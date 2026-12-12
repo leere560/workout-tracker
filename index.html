@@ -5,11 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Track your 5-day machine hypertrophy routine with progressive overload, rest timers, and superset pacing.">
   <title>Machine Master — Workout Tracker</title>
-  <link rel="stylesheet" href="styles.css?v=43">
+  <link rel="stylesheet" href="styles.css?v=44">
+  <link rel="stylesheet" href="design.css?v=44">
+  <link rel="stylesheet" href="insights.css?v=44">
+  <link rel="stylesheet" href="routine.css?v=44">
+  <link rel="stylesheet" href="warmups.css?v=44">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <meta name="theme-color" content="#0a0e17">
+  <meta name="theme-color" content="#101214">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,7 +24,7 @@
   <header class="app-header">
     <div class="header-top">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">🏋️‍♂️</div>
+        <div class="brand-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path transform="rotate(-38 12 12)" d="M2 10v4m3-8v12m14-12v12m3-8v4M5 12h14"/></svg></div>
         <div>
           <h1 class="brand-title">Machine Master</h1>
           <div class="brand-subtitle">Hypertrophy Routine (5-Day Split)</div>
@@ -100,7 +104,7 @@
     <div class="timer-progress-bar" id="timerProgressBar"></div>
     <div class="timer-content">
       <div class="timer-left">
-        <span class="timer-icon">⏱️</span>
+        <button type="button" id="expandRest" aria-label="Expand rest timer">↗</button>
         <div>
           <div class="timer-display" id="timerDisplay" aria-label="Rest time remaining">2:00</div>
           <div class="timer-label">Rest Countdown</div>
@@ -109,7 +113,7 @@
       <div class="timer-controls">
         <button class="timer-btn" id="timerMinus30Btn">-30s</button>
         <button class="timer-btn" id="timerPlus30Btn">+30s</button>
-        <button class="timer-btn skip-btn" id="timerSkipBtn">Skip</button>
+        <button class="timer-btn skip-btn" id="timerSkipBtn">End rest</button>
       </div>
     </div>
     <p class="timer-minimum-status" id="timerMinimumStatus" aria-live="off"></p>
@@ -117,6 +121,8 @@
 
   </aside>
 
+  <dialog class="app-dialog" id="restView" aria-labelledby="restHeading"></dialog>
+  <dialog class="app-dialog" id="equipmentMenu" closedby="any" aria-labelledby="equipmentHeading"></dialog>
   <!-- Workout Summary Modal -->
   <dialog class="app-dialog" id="summaryModal" closedby="any" aria-labelledby="summaryModalTitle">
     <div class="modal-content">
@@ -170,16 +176,18 @@
   <input type="file" id="importFileInput" accept=".json,application/json" hidden>
 
   <!-- Scripts -->
-  <script src="routine-data.js?v=43"></script>
-  <script src="src/migrations.js?v=43"></script>
-  <script src="src/storage.js?v=43"></script>
-  <script src="src/progression.js?v=43"></script>
-  <script src="src/timer.js?v=43"></script>
-  <script src="src/view-workout.js?v=43"></script>
-  <script src="src/view-insights.js?v=43"></script>
-  <script src="src/view-routine.js?v=43"></script>
-  <script src="app.js?v=43"></script>
-  <script src="accessibility.js?v=43"></script>
-  <script src="update-manager.js?v=43"></script>
+  <script src="routine-data.js?v=44"></script>
+  <script src="src/migrations.js?v=44"></script>
+  <script src="src/storage.js?v=44"></script>
+  <script src="src/progression.js?v=44"></script>
+  <script src="src/timer.js?v=44"></script>
+  <script src="src/view-workout.js?v=44"></script>
+  <script src="src/view-insights.js?v=44"></script>
+  <script src="src/view-routine.js?v=44"></script>
+  <script src="src/focus.js?v=44"></script>
+  <script src="src/warmups.js?v=44"></script>
+  <script src="app.js?v=44"></script>
+  <script src="accessibility.js?v=44"></script>
+  <script src="update-manager.js?v=44"></script>
 </body>
 </html>

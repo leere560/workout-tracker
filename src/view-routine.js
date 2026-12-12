@@ -1,34 +1,135 @@
 // Routine overview, in-app routine editor, one-time workout builder, settings, and reset flow.
 (globalThis.WorkoutAppMixins ||= []).push({
+  routineGroups(day) {
+    const view = Object.assign(Object.create(this), { routine: [day], activeDayIndex: 0, session: null });
+    return view.getExerciseGroups();
+  },
+
+  routineWeek(routine) {
+    const direct = new Map(), unmapped = [];
+    let sets = 0;
+    for (const day of routine) {
+      if (day.oneTime) continue;
+      for (const ex of day.exercises) {
+        if (ex.isOptional) continue;
+        sets += ex.sets;
+        const credits = this.getExerciseMuscleCredits(ex.name, ex.muscle);
+        if (!credits) unmapped.push(ex.name);
+        for (const muscle of credits?.direct || []) direct.set(muscle, (direct.get(muscle) || 0) + ex.sets);
+      }
+    }
+    return { sets, direct, unmapped };
+  },
+
+  routineDayPreview(day) {
+    const edited = this.routine.map(d => d.id === day.id ? day : d);
+    const before = this.routineWeek(this.routine), after = this.routineWeek(edited);
+    const muscles = new Set([...before.direct.keys(), ...after.direct.keys()]);
+    const changes = [...muscles].filter(m => before.direct.get(m) !== after.direct.get(m));
+    const omitted = [...new Set([...before.unmapped, ...after.unmapped])];
+    const current = this.routine.find(d => d.id === day.id);
+    const removed = current.exercises.filter(ex => !day.exercises.some(candidate => candidate.id === ex.id));
+    return `<div class="rd-review">
+      <h3>Review changes</h3>
+      <p>${day.oneTime ? 'One-time workout. Weekly plan unchanged.' : `Weekly working sets <b>${before.sets} → ${after.sets}</b> · Standard week, excluding optional sets`}</p>
+      ${changes.length ? `<h4>Direct sets per week</h4>${changes.map(m => `<div class="rd-line"><span>${this.escapeHtml(m)}</span><b>${before.direct.get(m) || 0} → ${after.direct.get(m) || 0}</b></div>`).join('')}` : '<p>Direct muscle totals unchanged.</p>'}
+      ${omitted.length ? `<p>No muscle mapping for ${this.escapeHtml(omitted.join(', '))}.</p>` : ''}
+      ${removed.length ? `<p>Removing ${this.escapeHtml(removed.map(ex => ex.name).join(', '))}.</p>` : ''}
+      <p>Review the updated order below. If this workout is in progress, its previous version will be kept in Recovery drafts.</p>
+    </div>`;
+  },
+
+  renderRoutineGroup(day, group, index, count, editing, reviewing) {
+    const e = value => this.escapeHtml(String(value ?? ''));
+    const paired = group.length > 1;
+    const lead = this.getSupersetWorkingOrder(group);
+    const rest = ex => this.formatRest(ex.superset ? this.parseRestSeconds(ex.superset.restSeconds || ex.superset.rest) : Math.max(120, this.parseRestSeconds(ex.restSeconds || ex.rest)));
+    const sameRest = group.every(ex => rest(ex) === rest(group[0]));
+    const view = Object.assign(Object.create(this), { routine: [day], session: null });
+    const sled = lead.length === 2 && lead.some(ex => ex.name === '45° Leg Press') &&
+      lead.some(ex => ex.name === 'Leg Press Calf Press');
+    const letters = lead.map((ex, i) => sled ? (ex.name === '45° Leg Press' ? 'P' : 'C') : String.fromCharCode(65 + i));
+    const rows = group.map(ex => {
+      const mode = view.getWarmupPreference?.(ex.id)?.mode || 'ask';
+      const warm = mode === 'always' ? 'Automatic' : mode === 'never' ? 'Manual only' : 'Ask';
+      const first = paired && lead[0] === ex;
+      const note = first ? 'Starts working sets' : paired && mode === 'always' ? (group[0] === ex ? 'Warm up first' : 'Automatic warm-ups') : '';
+      const name = e(ex.name), id = e(ex.id);
+      const text = `<span class="rd-prescription"><strong>${paired && !sled ? letters[lead.indexOf(ex)] + ' · ' : ''}${name}</strong><small>${e(ex.sets)} × ${e(ex.targetReps)}${paired && sameRest ? '' : ' · ' + rest(ex) + ' rest'}${note ? ' · ' + note : ''}${ex.isOptional ? ' · Optional' : ''}</small></span>`;
+      if (editing) return `<div class="rd-editor-item">${text}<div class="routine-exercise-actions">
+        <button class="secondary-btn edit-routine-ex-btn" type="button" data-dayid="${e(day.id)}" data-exid="${id}" aria-label="Edit ${name}">Edit</button>
+        <button type="button" class="secondary-btn insight-danger delete-routine-ex-btn" data-dayid="${e(day.id)}" data-exid="${id}" aria-label="Remove ${name}" ${day.exercises.length <= 1 ? 'disabled' : ''}>Remove</button>
+      </div></div>`;
+      return `<details class="program-day rd-info" data-exid="${id}"><summary>${text}<span aria-hidden="true">›</span></summary>
+        <div class="rd-detail"><small>${e(ex.muscle)} · ${e(ex.increment || 5)} lb step${paired ? ' · Straight rest ' + this.formatRest(Math.max(120, this.parseRestSeconds(ex.restSeconds || ex.rest))) : ''}</small>
+        ${ex.notes ? `<p>${e(ex.notes)}</p>` : ''}
+        ${reviewing ? '' : `<button type="button" class="secondary-btn rd-warm" data-exid="${id}" aria-label="Warm-up preferences for ${name}">Warm-ups · ${warm}</button>`}
+        </div></details>`;
+    }).join('');
+    const sequence = [];
+    if (paired) {
+      for (let set = 1; set <= Math.max(...lead.map(ex => ex.sets)); set++) {
+        lead.forEach((ex, i) => {
+          if (set <= ex.sets) sequence.push(`<span aria-label="${e(ex.name)}, set ${set}" title="${e(ex.name)}">${letters[i]}${set}</span>`);
+        });
+      }
+    }
+    const title = group.map(ex => ex.name).join(' and ');
+    return `<li class="rd-group${paired ? ' rd-pair' : ''}">
+      ${editing ? `<div class="rd-line rd-moves"><small>${paired ? 'Move pair' : 'Move exercise'}</small>
+      ${[-1, 1].map(dir => `<button type="button" class="secondary-btn move-routine-ex-btn" data-dir="${dir}" data-exid="${e(group[0].id)}" data-dayid="${e(day.id)}" aria-label="Move ${e(title)} ${dir < 0 ? 'up' : 'down'}" ${(dir < 0 ? !index : index === count - 1) ? 'disabled' : ''}>${dir < 0 ? '↑' : '↓'}</button>`).join('')}</div>` : ''}
+      ${paired ? `<div class="rd-pair-head">Superset${sameRest ? ' · ' + rest(group[0]) + ' rest' : ''}</div>` : ''}
+      ${rows}
+      ${sequence.length ? `<div class="rd-sequence" aria-label="Working set order">${sequence.join('')}</div>` : ''}
+    </li>`;
+  },
+
   renderRoutineEditor() {
-    const openDays = new Set(
-      Array.from(this.routineEditorEl.querySelectorAll?.('.program-day[open]') || [], el => el.dataset.dayid)
-    );
+    const e = value => this.escapeHtml(String(value ?? ''));
     const permanentDays = this.routine.filter(day => !day.oneTime);
     const exercises = permanentDays.flatMap(day => day.exercises).filter(ex => !ex.isOptional);
     const normalSets = exercises.reduce((sum, ex) => sum + ex.sets, 0);
     const deloadSets = exercises.reduce((sum, ex) => sum + Math.max(2, Math.floor(ex.sets * .67)), 0);
     const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v43';
-    const reminder = typeof this.getBackupReminderInfo === 'function' ? this.getBackupReminderInfo() : { shouldRemind: false };
-
-    this.routineEditorEl.innerHTML = `<div class="insights-page">
-      <section class="program-overview" aria-labelledby="programOverviewHeading"><div class="insight-section-heading"><h2 id="programOverviewHeading">Your program</h2><a class="insight-jump" href="#settingsBackupHeading">Settings & backup</a></div><p class="insight-meta">${permanentDays.length} training days · ${normalSets} planned sets per week</p>
-        ${this.routine.map(day => `<details class="program-day insight-details" data-dayid="${this.escapeHtml(day.id)}" ${openDays.has(day.id) ? 'open' : ''}><summary><span>${this.escapeHtml(day.title)}${day.oneTime ? ' · One-time' : ''}</span><small>${day.exercises.length} lifts · ${day.exercises.reduce((sum, ex) => sum + ex.sets, 0)} sets</small></summary>
-          ${day.oneTime ? `<div class="routine-day-banner"><button type="button" class="secondary-btn dismiss-onetime-btn" data-dayid="${this.escapeHtml(day.id)}">Dismiss one-time workout</button></div>` : ''}
-          <ul class="routine-exercise-list">${day.exercises.map((ex, idx) => `<li class="routine-exercise-row">
-            <div class="routine-exercise-info"><strong>${this.escapeHtml(ex.name)}</strong><small>${ex.sets} × ${this.escapeHtml(ex.targetReps)} · Rest ${this.escapeHtml(ex.rest || this.formatRest(ex.restSeconds || 120))}${ex.superset ? ` · Superset ${this.escapeHtml(ex.superset.tag || '')}${ex.superset.leadWorking ? ' · Starts working sets' : ''}` : ''}${ex.isOptional ? ' · Optional' : ''}</small></div>
-            <div class="routine-exercise-actions">
-              <button type="button" class="secondary-btn move-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}" data-exid="${this.escapeHtml(ex.id)}" data-dir="-1" aria-label="Move ${this.escapeHtml(ex.name)} up" ${idx === 0 ? 'disabled' : ''}>↑</button>
-              <button type="button" class="secondary-btn move-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}" data-exid="${this.escapeHtml(ex.id)}" data-dir="1" aria-label="Move ${this.escapeHtml(ex.name)} down" ${idx === day.exercises.length - 1 ? 'disabled' : ''}>↓</button>
-              <button type="button" class="secondary-btn edit-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}" data-exid="${this.escapeHtml(ex.id)}" aria-label="Edit ${this.escapeHtml(ex.name)}">Edit</button>
-              <button type="button" class="secondary-btn insight-danger delete-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}" data-exid="${this.escapeHtml(ex.id)}" aria-label="Remove ${this.escapeHtml(ex.name)}" ${day.exercises.length <= 1 ? 'disabled' : ''}>Remove</button>
-            </div>
-          </li>`).join('')}</ul>
-          <div class="routine-day-footer"><button type="button" class="secondary-btn add-routine-ex-btn" data-dayid="${this.escapeHtml(day.id)}">+ Add exercise</button></div>
-        </details>`).join('')}
-        <div class="routine-onetime-create"><button type="button" class="secondary-btn" id="createOneTimeWorkoutBtn">+ Create one-time workout</button></div>
+    const reminder = this.getBackupReminderInfo?.() || { shouldRemind: false };
+    const selected = this.routine.find(d => d.id === this.routineDayId) || this.routine[this.activeDayIndex] || this.routine[0];
+    if (!selected) return;
+    if (this.routineEdit && this.routineEdit.original !== JSON.stringify(selected)) {
+      this.routineEdit = null;
+      this.showToast('This day changed elsewhere. Reopen Edit day to make new changes.');
+    }
+    const day = this.routineEdit?.day || selected;
+    const reviewing = Boolean(this.routineEdit?.review), editing = Boolean(this.routineEdit && !reviewing);
+    const groups = this.routineGroups(day);
+    const daySets = day.exercises.reduce((sum, ex) => sum + (ex.isOptional ? 0 : ex.sets), 0);
+    const title = String(day.title || day.id).replace(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s*[-–—]\s*/i, '');
+    const settings = Boolean(this.routineSettingsOpen);
+    const gear = '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h5m5 0h6M4 17h10m5 0h1"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/></svg>';
+    this.routineEditorEl.innerHTML = `<div class="insights-page rd-shell">
+      <section class="program-overview" aria-label="Your program" ${settings ? 'hidden' : ''}>
+        <div class="rd-line"><h2 id="programOverviewHeading">Routine</h2>
+        ${this.routineEdit ? '' : `<button type="button" id="routineSettingsBtn" aria-label="Settings & backup" title="Settings & backup">${gear}</button>`}</div>
+        <small>${permanentDays.length} training days · ${normalSets} planned sets${this.deloadActive ? ' · Deload active' : ''}</small>
+        ${reminder.shouldRemind && !this.routineEdit ? '<button class="rd-reminder" type="button">Backup reminder · Open settings →</button>' : ''}
+        ${this.routineEdit ? '' : `<div class="rd-days" role="group" aria-label="Training day">${this.routine.map((d, i) => `<button type="button" data-day-index="${i}" aria-pressed="${d === selected}" aria-label="${e(d.title)}">${e(d.oneTime ? d.title : String(d.title || d.id).split(/\s*[-–—]\s*/)[0])}</button>`).join('')}</div>`}
+        <div class="rd-line rd-title"><h3>${e(title)}</h3>
+          ${!this.routineEdit ? '<button type="button" id="editDayBtn"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 17 3l4 4-13 13-5 1z M14 6l4 4"/></svg> Edit day</button>' : ''}
+        </div>
+        <small>${day.exercises.length} exercises · ${daySets} working sets${day.oneTime ? ' · One-time' : ''}</small>
+        ${reviewing ? this.routineDayPreview(day) : ''}
+        ${this.routineEdit ? `<div class="rd-user-actions">
+          <button type="button" class="secondary-btn" id="cancelDayBtn">${reviewing ? 'Back to editing' : 'Cancel'}</button>
+          <button type="button" class="primary-btn" id="reviewDayBtn" ${this.routineEdit.original === JSON.stringify(day) ? 'disabled' : ''}>${reviewing ? 'Save changes' : 'Review changes'}</button>
+        </div>` : ''}
+        <ul class="routine-exercise-list">${groups.map((group, index) => this.renderRoutineGroup(day, group, index, groups.length, editing, reviewing)).join('')}</ul>
+        ${editing ? `<button type="button" class="secondary-btn add-routine-ex-btn" data-dayid="${e(day.id)}">+ Add exercise</button>` : ''}
+        ${this.routineEdit ? '' : `${day.oneTime ? `<button type="button" class="secondary-btn dismiss-onetime-btn" data-dayid="${e(day.id)}">Dismiss one-time workout</button>` : ''}
+          <div class="routine-onetime-create"><button type="button" class="secondary-btn" id="createOneTimeWorkoutBtn">+ Create one-time workout</button></div>
+          <button type="button" class="rd-open-settings">${gear} Settings & backup</button>`}
       </section>
-      <section aria-labelledby="settingsBackupHeading"><h2 id="settingsBackupHeading">Settings & backup</h2>
+      <section aria-labelledby="settingsBackupHeading" ${settings ? '' : 'hidden'}>
+        <button id="routineBackBtn" type="button">‹ Routine</button>
+        <h2 id="settingsBackupHeading">Settings & backup</h2>
         ${reminder.shouldRemind ? `<aside class="backup-reminder-banner insight-panel" aria-label="Backup reminder"><p><strong>Backup reminder:</strong> ${reminder.daysSinceBackup === null ? `${reminder.workoutsSinceBackup} workouts saved without a backup export.` : `${reminder.workoutsSinceBackup} new workouts since your export ${reminder.daysSinceBackup} days ago.`}</p></aside>` : ''}
         <div class="insight-panel"><div class="insight-section-heading"><h3>Backup</h3><span class="insight-meta">${this.escapeHtml(this.getBackupStatusText())}</span></div><p>Save a copy of your history, active workouts, program and preferences before changing phones.</p><div class="insight-actions"><button type="button" class="secondary-btn" id="exportDataBtn">Download backup</button><button type="button" class="secondary-btn" id="importBackupBtn">Restore backup</button><button type="button" class="secondary-btn" id="exportCsvBtn">Export CSV</button></div></div>
         <details class="insight-details"><summary>Recovery drafts</summary>${this.renderRecoveryDrafts()}</details>
@@ -40,26 +141,75 @@
       </section>
     </div>`;
 
-    document.getElementById('deloadSettingToggle')?.addEventListener('change', e => {
-      this.deloadActive = e.target.checked;
-      localStorage.setItem(this.storageKeys.deloadActive, String(this.deloadActive));
-      if (this.deloadActive) {
-        this.deloadStartDate = Date.now();
-        localStorage.setItem(this.storageKeys.deloadStartDate, String(this.deloadStartDate));
-        this.showToast('7-day deload week activated. Sets scaled and loads eased.');
+    const navigate = selector => {
+      this.renderRoutineEditor();
+      document.querySelector?.(selector)?.focus();
+      if (typeof window !== 'undefined') window.scrollTo(0, 0);
+    };
+    this.routineEditorEl.querySelectorAll?.('[data-day-index]').forEach(button => button.addEventListener('click', () => {
+      this.routineDayId = this.routine[Number(button.dataset.dayIndex)].id;
+      this.renderRoutineEditor();
+      this.routineEditorEl.querySelector?.('[data-day-index][aria-pressed="true"]')?.focus();
+    }));
+    this.routineEditorEl.querySelectorAll?.('#routineSettingsBtn,.rd-open-settings,.rd-reminder').forEach(button => button.addEventListener('click', () => {
+      this.routineSettingsOpen = true;
+      navigate('#routineBackBtn');
+    }));
+    document.getElementById('routineBackBtn')?.addEventListener('click', () => {
+      this.routineSettingsOpen = false;
+      navigate('#routineSettingsBtn');
+    });
+    this.routineEditorEl.querySelectorAll?.('.rd-warm').forEach(button => button.addEventListener('click', () => {
+      this.openWarmupPreferences(button.dataset.exid);
+    }));
+    document.getElementById('editDayBtn')?.addEventListener('click', () => {
+      this.beginRoutineEdit(day);
+      navigate('#cancelDayBtn');
+    });
+    document.getElementById('cancelDayBtn')?.addEventListener('click', () => {
+      if (reviewing) this.routineEdit.review = false;
+      else this.routineEdit = null;
+      navigate(reviewing ? '#reviewDayBtn' : '#editDayBtn');
+    });
+    document.getElementById('reviewDayBtn')?.addEventListener('click', () => {
+      if (reviewing) {
+        if (this.commitRoutineEdit()) navigate('#editDayBtn');
       } else {
-        this.deloadStartDate = 0;
-        localStorage.removeItem(this.storageKeys.deloadStartDate);
-        this.showToast('Deload week deactivated. Full training intensity restored.');
+        this.routineEdit.review = true;
+        navigate('#cancelDayBtn');
       }
-      this.session = this.loadSession();
-      this.saveCurrentSession();
+    });
+
+    document.getElementById('deloadSettingToggle')?.addEventListener('change', e => {
+      const enabled = e.target.checked, start = enabled ? Date.now() : 0;
+      const staged = Object.assign(Object.create(this), { deloadActive: enabled, deloadStartDate: start });
+      const session = this.hasSessionProgress(this.session) ? this.session : staged.initNewSession(this.activeDayIndex);
+      try {
+        this.writeStorageTransaction(new Map([
+          [this.storageKeys.deloadActive, String(enabled)],
+          [this.storageKeys.deloadStartDate, enabled ? String(start) : null],
+          [this.getSessionKey(session.dayId), JSON.stringify(session)]
+        ]));
+      } catch (_) {
+        e.target.checked = this.deloadActive;
+        this.showToast('Could not save the deload setting. Your workout is unchanged.');
+        return;
+      }
+      Object.assign(this, { deloadActive: enabled, deloadStartDate: start, session });
+      this.showToast(enabled ? 'Deload enabled for new workouts for 7 days.' : 'New workouts will use full intensity.');
       this.render();
+      this.renderRoutineEditor();
+      document.getElementById('deloadSettingToggle')?.focus();
     });
 
     document.getElementById('wakeLockSettingToggle')?.addEventListener('change', e => {
+      try { localStorage.setItem(this.storageKeys.wakeLockEnabled, String(e.target.checked)); }
+      catch (_) {
+        e.target.checked = this.wakeLockEnabled;
+        this.showToast('Could not save the screen setting.');
+        return;
+      }
       this.wakeLockEnabled = e.target.checked;
-      localStorage.setItem(this.storageKeys.wakeLockEnabled, String(this.wakeLockEnabled));
       if (this.wakeLockEnabled && this.activeView === 'workout') {
         this.requestWakeLock();
       } else {
@@ -81,13 +231,90 @@
       document.getElementById('importFileInput')?.click();
     });
     document.getElementById('createOneTimeWorkoutBtn')?.addEventListener('click', () => this.openOneTimeBuilderModal());
-    this.routineEditorEl.querySelectorAll?.('.recovery-restore-btn').forEach(button => button.addEventListener('click', () => this.restoreSavedDraft(button.dataset.recoveryid)));
-    this.routineEditorEl.querySelectorAll?.('.dismiss-onetime-btn').forEach(button => button.addEventListener('click', () => this.dismissOneTimeWorkout(button.dataset.dayid)));
+    this.routineEditorEl.querySelectorAll?.('.recovery-restore-btn').forEach(button => button.addEventListener('click', () => {
+      if (this.restoreSavedDraft(button.dataset.recoveryid)) {
+        this.routineSettingsOpen = false;
+        this.routineDayId = this.session.dayId;
+        document.querySelector('[data-view="workout"]')?.click();
+      }
+    }));
+    this.routineEditorEl.querySelectorAll?.('.dismiss-onetime-btn').forEach(button => button.addEventListener('click', () => {
+      this.showConfirmDialog({
+        title: 'Dismiss one-time workout?',
+        message: 'This removes the day from your program. Any in-progress workout is retained in Recovery drafts.',
+        confirmLabel: 'Dismiss workout',
+        onConfirm: () => this.dismissOneTimeWorkout(button.dataset.dayid)
+      });
+    }));
     this.routineEditorEl.querySelectorAll?.('.move-routine-ex-btn').forEach(button => button.addEventListener('click', () => this.moveRoutineExercise(button.dataset.dayid, button.dataset.exid, Number(button.dataset.dir))));
     this.routineEditorEl.querySelectorAll?.('.edit-routine-ex-btn').forEach(button => button.addEventListener('click', () => this.openExerciseEditorModal(button.dataset.dayid, button.dataset.exid)));
     this.routineEditorEl.querySelectorAll?.('.add-routine-ex-btn').forEach(button => button.addEventListener('click', () => this.openExerciseEditorModal(button.dataset.dayid, null)));
     this.routineEditorEl.querySelectorAll?.('.delete-routine-ex-btn').forEach(button => button.addEventListener('click', () => this.deleteRoutineExercise(button.dataset.dayid, button.dataset.exid)));
     document.getElementById('resetRoutineBtn')?.addEventListener('click', () => this.resetRoutine());
+  },
+
+  beginRoutineEdit(day) {
+    this.routineDayId = day.id;
+    const original = JSON.stringify(day);
+    this.routineEdit = { day: JSON.parse(original), original, review: false };
+  },
+
+  // A day edit stays in memory until the review is accepted. Do not replace any
+  // other day's changes, or apply an old draft over a newer routine.
+  commitRoutineEdit() {
+    const draft = this.routineEdit;
+    if (!draft?.review || !draft.day.exercises.length) return false;
+    const { day, original } = draft;
+    const previous = this.routine.find(d => d.id === day.id);
+    if (JSON.stringify(previous) !== original) {
+      this.showToast('The day changed while you were editing. Cancel and reopen Edit day.');
+      return false;
+    }
+    const nextRoutine = this.routine.map(d => d.id === day.id ? day : d);
+    const writes = new Map([
+      [this.storageKeys.routine, JSON.stringify(nextRoutine)],
+      [this.storageKeys.routineRev, this.CURRENT_ROUTINE_REV]
+    ]);
+    const key = this.getSessionKey(day.id);
+    const isActive = this.session?.dayId === day.id;
+    let nextSession;
+    try {
+      const savedRoutine = localStorage.getItem(this.storageKeys.routine);
+      if (savedRoutine && JSON.stringify(JSON.parse(savedRoutine)) !== JSON.stringify(this.routine)) {
+        this.showToast('The saved program changed in another window. Reload before editing.');
+        return false;
+      }
+      const current = isActive ? this.session : JSON.parse(localStorage.getItem(key));
+      if (current && this.hasSessionProgress(current)) {
+        const removed = previous.exercises.filter(ex => !day.exercises.some(next => next.id === ex.id));
+        if (removed.some(ex => current.logs[ex.id]?.some(set => set.completed) || current.warmups?.[ex.id]?.some(set => set.completed))) {
+          this.showToast('Finish this workout before removing a lift with completed sets.');
+          return false;
+        }
+        this.retainSavedDraft(current, writes);
+      }
+      nextSession = this.syncRoutineSessionForDay(nextRoutine, day.id, writes, localStorage);
+      this.writeStorageTransaction(writes);
+    } catch (_) {
+      this.showToast('Could not save this day. Your edits are still here. Try again.');
+      return false;
+    }
+    this.routine = nextRoutine;
+    if (isActive && nextSession) {
+      this.session = nextSession;
+      this.focusedExerciseId = null;
+      this.editingCompletedSet = null;
+      this.editingCompletedWarmup = null;
+    }
+    this.routineEdit = null;
+    this.showToast('Routine saved.');
+    return true;
+  },
+
+  stageRoutineDay(day) {
+    this.routineEdit.day = day;
+    this.renderRoutineEditor();
+    return true;
   },
 
   syncRoutineSessionForDay(routine, dayId, writes, overlayStorage) {
@@ -106,13 +333,22 @@
     }
     if (!session || !session.logs) return;
     const staged = Object.assign(Object.create(this), { routine, session, deloadActive: Boolean(session.deload) });
-    if (session.initialLogs && !staged.hasSessionProgress(session)) {
+    if (session.initialLogs && !this.hasSessionProgress(session)) {
       const fresh = staged.initNewSession(dayIndex);
       writes.set(key, JSON.stringify(fresh));
       return fresh;
     }
+    const previous = this.routine.find(d => d.id === dayId);
     day.exercises.forEach(ex => {
+      const old = previous?.exercises.find(candidate => candidate.id === ex.id);
+      if (old && old.name !== ex.name && !session.swaps?.[ex.id]) {
+        // Keep a progressed session on its original equipment. Next time the new default applies.
+        session.swaps ||= {};
+        session.swaps[ex.id] = { ...this.getExerciseSnapshot(old), programSets: old.sets };
+      }
       const existing = session.logs[ex.id];
+      if (existing && old && old.sets === ex.sets && old.targetReps === ex.targetReps && old.muscle === ex.muscle) return;
+      if (existing && session.swaps?.[ex.id]) return;
       const targetCount = session.deload ? Math.max(2, Math.floor(ex.sets * 0.67)) : ex.sets;
       if (!Array.isArray(existing)) {
         session.logs[ex.id] = Array.from({ length: targetCount }, (_, i) => {
@@ -139,6 +375,9 @@
           });
         }
         while (existing.length > targetCount && !existing[existing.length - 1].completed && !existing[existing.length - 1].skipped) {
+          const last = existing.at(-1);
+          const initial = session.initialLogs?.[ex.id]?.[existing.length - 1];
+          if (!initial || last.weight !== initial.weight || last.reps !== initial.reps) break;
           existing.pop();
         }
       }
@@ -147,6 +386,8 @@
     Object.keys(session.logs).forEach(exId => {
       if (!validIds.has(exId) && !(session.logs[exId] || []).some(s => s.completed)) {
         delete session.logs[exId];
+        if (session.warmups) delete session.warmups[exId];
+        if (session.swaps) delete session.swaps[exId];
       }
     });
     session.exerciseOrder = [...new Set([...(session.exerciseOrder || []).filter(id => validIds.has(id)), ...day.exercises.map(ex => ex.id)])];
@@ -155,11 +396,11 @@
   },
 
   openExerciseEditorModal(dayId, exId = null) {
-    const day = this.routine.find(d => d.id === dayId);
+    const day = this.routineEdit?.day || this.routine.find(d => d.id === dayId);
     if (!day || !this.summaryContentEl) return;
     const existing = exId ? day.exercises.find(e => e.id === exId) : null;
     const isNew = !existing;
-    const muscles = ['Chest', 'Back / Lats', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings / Glutes', 'Glutes', 'Adductors', 'Calves', 'Abs / Core'];
+    const muscles = ['Chest', 'Back / Lats', 'Front Delts', 'Side Delts', 'Rear Delts', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Hamstrings / Glutes', 'Glutes', 'Adductors', 'Calves', 'Abs / Core'];
     const currentMuscle = existing?.muscle || muscles[0];
     const muscleOptions = muscles.includes(currentMuscle) ? muscles : [currentMuscle, ...muscles];
     const otherExercises = day.exercises.filter(e => e.id !== exId);
@@ -178,45 +419,43 @@
           <label for="editExName">Exercise name</label>
           <input type="text" id="editExName" class="form-control" value="${this.escapeHtml(existing?.name || '')}" required placeholder="e.g., Machine Chest Press" autofocus>
         </div>
-        <div class="form-row-two">
-          <div class="form-group">
+        <div class="form-group">
             <label for="editExMuscle">Muscle group</label>
             <select id="editExMuscle" class="form-control">${muscleOptions.map(m => `<option value="${this.escapeHtml(m)}" ${m === currentMuscle ? 'selected' : ''}>${this.escapeHtml(m)}</option>`).join('')}</select>
-          </div>
+        </div>
+        <div class="form-row-two">
           <div class="form-group">
             <label for="editExSets">Working sets</label>
             <input type="number" id="editExSets" class="form-control" min="1" max="10" step="1" value="${existing?.sets || 3}" required>
           </div>
-        </div>
-        <div class="form-row-two">
           <div class="form-group">
             <label for="editExReps">Target rep range</label>
             <input type="text" id="editExReps" class="form-control" value="${this.escapeHtml(existing?.targetReps || '8–12')}" required placeholder="8–12">
           </div>
+        </div>
+        <div class="form-row-two">
           <div class="form-group">
             <label for="editExRest">Straight rest</label>
             <select id="editExRest" class="form-control">${[[120, '2 min'], [150, '2.5 min'], [180, '3 min'], [240, '4 min']].map(([sec, label]) => `<option value="${sec}" ${currentRest === sec ? 'selected' : ''}>${label}</option>`).join('')}</select>
           </div>
-        </div>
-        <div class="form-row-two">
           <div class="form-group">
             <label for="editExIncrement">Weight step</label>
             <select id="editExIncrement" class="form-control">${[1, 2.5, 5, 10].map(inc => `<option value="${inc}" ${currentIncrement === inc ? 'selected' : ''}>${inc} lb</option>`).join('')}</select>
           </div>
-          <div class="form-group">
+        </div>
+        <div class="form-group">
             <label for="editExPartner">Superset partner</label>
             <select id="editExPartner" class="form-control">
-              <option value="">None (straight sets)</option>
+              <option value="">Straight sets</option>
               ${otherExercises.map(other => `<option value="${this.escapeHtml(other.id)}" ${other.id === currentPartner ? 'selected' : ''}>${this.escapeHtml(other.name)}</option>`).join('')}
             </select>
-          </div>
         </div>
         <div id="editExSupersetRestWrap" ${currentPartner ? '' : 'hidden'}>
           <div class="form-group">
             <label for="editExSupersetRest">Superset rest</label>
             <select id="editExSupersetRest" class="form-control">${[60, 75, 90].map(sec => `<option value="${sec}" ${currentSsRest === sec ? 'selected' : ''}>${sec} sec</option>`).join('')}</select>
           </div>
-          <label class="restore-settings-choice"><input type="checkbox" id="editExLeadWorking" ${existing?.superset?.leadWorking ? 'checked' : ''}> Start working sets with this exercise (partner warms up first)</label>
+          <label class="restore-settings-choice"><input type="checkbox" id="editExLeadWorking" ${existing?.superset?.leadWorking ? 'checked' : ''}> Start working sets with this exercise after warm-ups</label>
         </div>
         <label class="restore-settings-choice"><input type="checkbox" id="editExOptional" ${existing?.isOptional ? 'checked' : ''}> Mark as optional finisher</label>
         <div class="form-group">
@@ -225,7 +464,7 @@
         </div>
         <div class="insight-actions">
           <button type="button" class="secondary-btn" id="cancelRoutineEditBtn">Cancel</button>
-          <button type="submit" class="primary-btn">${isNew ? 'Add exercise' : 'Save changes'}</button>
+          <button type="submit" class="primary-btn">${isNew ? 'Add exercise' : 'Apply edit'}</button>
         </div>
       </form>`;
     this.openModal(this.summaryModalEl);
@@ -250,7 +489,12 @@
         leadWorking: Boolean(document.getElementById('editExLeadWorking')?.checked),
         notes: document.getElementById('editExNotes').value
       });
-      if (saved) this.closeModal(this.summaryModalEl);
+      if (saved) {
+        this.closeModal(this.summaryModalEl);
+        const buttons = this.routineEditorEl.querySelectorAll('.edit-routine-ex-btn');
+        const target = exId ? [...buttons].find(button => button.dataset.exid === exId) : [...buttons].at(-1);
+        target?.focus();
+      }
     });
   },
 
@@ -265,7 +509,7 @@
       return false;
     }
 
-    const nextRoutine = JSON.parse(JSON.stringify(this.routine));
+    const nextRoutine = JSON.parse(JSON.stringify(this.routine.map(d => d.id === dayId && this.routineEdit ? this.routineEdit.day : d)));
     const day = nextRoutine.find(d => d.id === dayId);
     if (!day) return false;
     let ex = exId ? day.exercises.find(e => e.id === exId) : null;
@@ -303,6 +547,8 @@
       });
       if (oldName !== name) {
         ex.needsBaseline = !this.getPreviousExercisePerformance(name);
+        ex.startingWeight = '';
+        ex.videoUrl = '';
       }
     }
 
@@ -337,9 +583,10 @@
         const generatedTip = leadEx
           ? `Do ${warmupEx.name} warm-ups first, then start working sets with ${leadEx.name} before alternating ${warmupEx.name} and ${leadEx.name}. Rest ${ssRest} seconds after each set.`
           : `Alternate ${ex.name} and ${partner.name}. Rest ${ssRest} seconds after each set.`;
-        const existingTip = samePair && !leadChanged ? (ex.superset?.tip || partner.superset?.tip) : '';
+        const renamed = this.routine.find(d => d.id === dayId)?.exercises.find(old => old.id === ex.id)?.name !== name;
+        const existingTip = samePair && !leadChanged && !renamed ? (ex.superset?.tip || partner.superset?.tip) : '';
         const tip = existingTip ? existingTip.replace(/\b\d+\s*seconds?\b/i, `${ssRest} seconds`) : generatedTip;
-        const ssName = samePair && ex.superset?.name ? ex.superset.name : `${ex.name} + ${partner.name}`;
+        const ssName = samePair && !renamed && ex.superset?.name ? ex.superset.name : `${ex.name} + ${partner.name}`;
         const exTag = samePair && ex.superset?.tag ? ex.superset.tag : `${pos}A`;
         const partnerTag = samePair && partner.superset?.tag ? partner.superset.tag : `${pos}B`;
         ex.superset = { id: ssId, tag: exTag, name: ssName, tip, rest: `${ssRest} sec`, restSeconds: ssRest, ...(exLead ? { leadWorking: true } : {}) };
@@ -349,6 +596,7 @@
       ex.superset = null;
     }
 
+    if (this.routineEdit) return this.stageRoutineDay(day);
     const writes = new Map([
       [this.storageKeys.routine, JSON.stringify(nextRoutine)],
       [this.storageKeys.routineRev, this.CURRENT_ROUTINE_REV]
@@ -369,9 +617,21 @@
   },
 
   moveRoutineExercise(dayId, exId, direction) {
-    const nextRoutine = JSON.parse(JSON.stringify(this.routine));
+    const nextRoutine = JSON.parse(JSON.stringify(this.routine.map(d => d.id === dayId && this.routineEdit ? this.routineEdit.day : d)));
     const day = nextRoutine.find(d => d.id === dayId);
     if (!day) return false;
+    if (this.routineEdit) {
+      const groups = this.routineGroups(day);
+      const index = groups.findIndex(group => group.some(ex => ex.id === exId));
+      const destination = index + direction;
+      if (index < 0 || destination < 0 || destination >= groups.length) return false;
+      groups.splice(destination, 0, ...groups.splice(index, 1));
+      day.exercises = groups.flat();
+      this.stageRoutineDay(day);
+      const moved = [...this.routineEditorEl.querySelectorAll('.move-routine-ex-btn')].filter(b => b.dataset.exid === exId);
+      (moved.find(b => !b.disabled && Number(b.dataset.dir) === direction) || moved.find(b => !b.disabled))?.focus();
+      return true;
+    }
     const idx = day.exercises.findIndex(e => e.id === exId);
     const targetIdx = idx + direction;
     if (idx < 0 || targetIdx < 0 || targetIdx >= day.exercises.length) return false;
@@ -401,7 +661,7 @@
   },
 
   deleteRoutineExercise(dayId, exId, { skipConfirm = false } = {}) {
-    const day = this.routine.find(d => d.id === dayId);
+    const day = this.routineEdit?.day || this.routine.find(d => d.id === dayId);
     const target = day?.exercises.find(e => e.id === exId);
     if (!day || !target || day.exercises.length <= 1) {
       this.showToast('Each workout day needs at least one exercise.');
@@ -419,7 +679,7 @@
       return false;
     }
 
-    const nextRoutine = JSON.parse(JSON.stringify(this.routine));
+    const nextRoutine = JSON.parse(JSON.stringify(this.routine.map(d => d.id === dayId && this.routineEdit ? this.routineEdit.day : d)));
     const nextDay = nextRoutine.find(d => d.id === dayId);
     const removed = nextDay.exercises.find(e => e.id === exId);
     nextDay.exercises = nextDay.exercises.filter(e => e.id !== exId);
@@ -427,6 +687,7 @@
       const peers = nextDay.exercises.filter(e => e.superset?.id === removed.superset.id);
       if (peers.length === 1) peers[0].superset = null;
     }
+    if (this.routineEdit) return this.stageRoutineDay(nextDay);
     const writes = new Map([
       [this.storageKeys.routine, JSON.stringify(nextRoutine)],
       [this.storageKeys.routineRev, this.CURRENT_ROUTINE_REV]
@@ -533,6 +794,7 @@
       return false;
     }
     this.routine = nextRoutine;
+    this.routineDayId = oneTimeId;
     this.activeDayIndex = nextDayIndex;
     this.session = nextSession;
     this.selectionLocalDate = this.getLocalDateKey(new Date());
@@ -569,7 +831,8 @@
       this.retainSavedDraft(activeOneTimeSession, writes);
     }
     const staged = Object.assign(Object.create(this), { routine: nextRoutine });
-    const nextDayIndex = staged.getResumeDayIndex();
+    const currentIndex = nextRoutine.findIndex(d => d.id === this.session?.dayId);
+    const nextDayIndex = currentIndex >= 0 ? currentIndex : staged.getResumeDayIndex();
     const nextDay = nextRoutine[nextDayIndex] || nextRoutine[0];
     writes.set('gym_last_active_day_v1', nextDay.id);
     try {
@@ -581,7 +844,8 @@
     if (this.session?.dayId === dayId) this.stopTimer();
     this.routine = nextRoutine;
     this.activeDayIndex = nextDayIndex;
-    this.session = this.loadSession(nextDayIndex);
+    this.routineDayId = nextDay.id;
+    if (currentIndex < 0) this.session = this.loadSession(nextDayIndex);
     this.selectionLocalDate = this.getLocalDateKey(new Date());
     this.focusedExerciseId = null;
     this.pendingRir = null;

@@ -1,0 +1,22 @@
+/* Warm-up preferences share the native, focus-trapped workout dialog. */
+#warmupEditor { display: grid; gap: 14px; min-width: 0; }
+#warmupEditor h4 { color: #ffcc79; font-size: 1.1rem; overflow-wrap: anywhere; }
+#warmupEditor p { font-size: .9rem; line-height: 1.45; color: var(--text-muted); margin: 0; }
+#warmupEditor [role="alert"] { color: #ff9e9e; }
+#warmupEditor [role="alert"]:empty { display: none; }
+#warmupEditor label { display: grid; gap: 6px; font-size: .875rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+#warmupEditor :is(input, select) {
+  color: var(--text-primary); background: var(--bg-primary);
+  font: inherit; font-size: 1rem; border: 1px solid #51575e;
+  border-radius: 11px; min-width: 0; min-height: 46px; width: 100%; padding: 7px 9px;
+}
+#warmupEditor button { width: 100%; min-height: 48px; padding: 10px; }
+#warmupEditor .warmup-count-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#warmupEditor .warmup-count-line label { display: flex; align-items: center; gap: 10px; }
+#warmupEditor .warmup-count-line select { width: 75px; }
+.warmup-template-row { display: grid; grid-template-columns: 18px 1.3fr 1fr 1fr; gap: 8px; align-items: end; }
+.warmup-template-row + .warmup-template-row { margin-top: 10px; }
+.warmup-template-row > span { color: #ffcc79; line-height: 46px; font-weight: bold; }
+.warmup-rest-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#warmupEditor [data-key="unit"] { padding-left: 6px; padding-right: 3px; }
+#warmupEditor :is(select, input, button):focus-visible { outline: 2px solid #ffcc79; outline-offset: 2px; }
