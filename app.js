@@ -1,5 +1,5 @@
 // Core controller & bootstrap for LiftLog Workout Tracker.
-const APP_BUILD_VERSION = 'Build v49';
+const APP_BUILD_VERSION = 'Build v50';
 
 class WorkoutApp {
   constructor() {
@@ -407,6 +407,7 @@ class WorkoutApp {
     });
 
     session.initialLogs = JSON.parse(JSON.stringify(session.logs));
+    if (day.weekendVersion) session.weekendVersion = day.weekendVersion;
     if (day.id === 'mon__lower_b') session.mondayRevision = 1;
     return session;
   }
@@ -688,7 +689,7 @@ class WorkoutApp {
 
       const restSeconds = this.getRestSeconds(ex);
       this._pendingTimerSource = { exId, setIdx, type: 'working' };
-      this.startTimer(restSeconds, this.isSupersetEnabled(ex) ? 0 : 120);
+      this.startTimer(restSeconds, this.isSupersetEnabled(ex) ? 0 : this.straightRestMinimum(ex));
     } else {
       if (this.pendingRir?.exId === exId) this.pendingRir = null;
       if (this.timer?.active && this.timer.source?.type === 'working' && this.timer.source.exId === exId && this.timer.source.setIdx === setIdx) {
@@ -800,7 +801,7 @@ class WorkoutApp {
       const seconds = this.getWarmupRest(exId, finalWarmup, set);
       this.triggerHaptic([40]);
       this._pendingTimerSource = { exId, setIdx, type: 'warmup' };
-      this.startTimer(seconds, finalWarmup ? (this.isSupersetEnabled(ex) ? 0 : 120) : 90);
+      this.startTimer(seconds, finalWarmup ? (this.isSupersetEnabled(ex) ? 0 : this.straightRestMinimum(ex)) : 90);
       this.focusedExerciseId = null;
     } else if (this.timer?.active && this.timer.source?.type === 'warmup' && this.timer.source.exId === exId && this.timer.source.setIdx === setIdx) {
       this.stopTimer();

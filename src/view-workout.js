@@ -5,7 +5,7 @@
     const todayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()];
     const hasOneTimeToday = this.routine.some(d => d.oneTime && d.title.startsWith(todayName));
     const titles = this.routine.map(day => this.escapeHtml(day.title) +
-      (day.title.startsWith(todayName) && (!hasOneTimeToday || day.oneTime) ? ' · Today' : ''));
+      (day.alternateFor ? ' · Home option' : day.title.startsWith(todayName) && (!hasOneTimeToday || day.oneTime) ? ' · Today' : ''));
     this.daySelectorEl.innerHTML = `<span class="day-picker-title" aria-hidden="true">${titles[this.activeDayIndex] || ''}</span>
       <select id="workoutDayPicker" class="day-picker" aria-label="Workout day">${titles.map((title, idx) =>
         `<option value="${idx}" ${idx === this.activeDayIndex ? 'selected' : ''}>${title}</option>`).join('')}</select>`;
@@ -170,7 +170,7 @@
     const progression = this.getPreviousProgressionFlag(name, targetReps, this.deloadActive ? Math.max(2, Math.floor(prescribedCount * .67)) : prescribedCount, ex);
     const ordered = this.getOrderedExercises();
     const position = ordered.findIndex(item => item.id === ex.id) + 1;
-    const exerciseCount = this.routine[this.activeDayIndex].exercises.length;
+    const exerciseCount = ordered.length;
     const groups = this.getExerciseGroups();
     const groupIndex = groups.findIndex(group => group.some(item => item.id === ex.id));
     const group = groupIndex >= 0 ? groups[groupIndex] : [ex];

@@ -185,7 +185,7 @@ test('retired one-time Sunday combo is not auto-provisioned, but existing/reopen
  const comboDay = app.buildOneTimeSundayComboDay(app.routine);
  app.routine.push(comboDay);
  const comboIndex = app.routine.findIndex(d => d.id === 'sun__upper_b_arms_combo_onetime');
- assert.equal(comboIndex, 5);
+ assert.equal(comboIndex, 6);
  const combo = app.routine[comboIndex];
  assert.equal(combo.oneTime, true);
  assert.equal(combo.exercises.filter(e => !e.isOptional).length, 7);

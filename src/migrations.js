@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '26',
+  CURRENT_ROUTINE_REV: '27',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -10,8 +10,8 @@
       const defaults = defaultExercises.find(e => e.id === ex.id || e.name === ex.name);
       const restText = String(ex.rest || '');
       const legacyRest = /min/i.test(restText) ? parseFloat(restText) * 60 : parseFloat(restText);
-      if (!Number.isFinite(ex.restSeconds)) ex.restSeconds = Math.max(120, legacyRest || defaults?.restSeconds || 120);
-      ex.restSeconds = Math.max(120, ex.restSeconds);
+      if (!Number.isFinite(ex.restSeconds)) ex.restSeconds = Math.max(this.straightRestMinimum(ex), legacyRest || defaults?.restSeconds || 120);
+      ex.restSeconds = Math.max(this.straightRestMinimum(ex), ex.restSeconds);
       ex.rest = ex.restSeconds % 60 === 0 ? `${ex.restSeconds / 60} min` : `${ex.restSeconds} sec`;
       if (ex.superset) {
         if (!Number.isFinite(ex.superset.restSeconds)) ex.superset.restSeconds = defaults?.superset?.restSeconds || (/seated leg curl/i.test(ex.name) ? 75 : 60);
@@ -40,7 +40,30 @@
     const defaults = this.prepareLiftLogDefaults(combo.routine, this.storageOverlay(legacyWrites, storage), options);
     const writes = new Map([...legacyWrites, ...defaults.writes]);
     this.prepareFridayHipWork(defaults.routine, this.storageOverlay(writes, storage), writes, options);
+    if (!options.fastStartup && typeof applyWeekendProgram === 'function') applyWeekendProgram(defaults.routine);
     return { routine: defaults.routine, writes };
+  },
+
+  // Only an untouched v49 workout should acquire additional sets. Active, edited,
+  // reopened and recovery drafts keep their exact prescriptions until finished.
+  upgradeUnstartedWeekend(session, day) {
+    if (!day?.weekendVersion || session.weekendVersion || !session.initialLogs || !session.logs) return;
+    const previous = typeof V49_ROUTINE !== 'undefined' && V49_ROUTINE.find(item => item.id === day.id);
+    if (!previous) return;
+    const priorView = Object.assign(Object.create(this), { routine: [previous] });
+    if (priorView.hasSessionProgress(session)) return;
+    const staged = Object.assign(Object.create(this), { routine: [day], deloadActive: Boolean(session.deload) });
+    const fresh = staged.initNewSession(0);
+    for (const ex of day.exercises) {
+      const old = previous.exercises.find(item => item.id === ex.id);
+      const rows = session.logs[ex.id];
+      if (old && !(ex.id === 'wed___upper_a_opt_facepull' && rows?.length === 2 && ex.sets === 3)) continue;
+      if (!old && (rows || !SATURDAY_DELTS.some(item => item.id === ex.id))) continue;
+      session.logs[ex.id] = fresh.logs[ex.id];
+      session.initialLogs[ex.id] = fresh.initialLogs[ex.id];
+    }
+    session.exerciseOrder = fresh.exerciseOrder;
+    session.weekendVersion = day.weekendVersion;
   },
 
   prepareFridayHipWork(routine, storage, writes, options) {

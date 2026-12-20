@@ -214,7 +214,7 @@ test('warm-up UI shows 90 sec before intermediate warmups and configured rest be
   const warmups = app.getWarmupSets(ex.id);
   for (let i = 0; i < warmups.length - 1; i++) warmups[i].completed = true;
   const finalHtml = app.renderWarmupSets(ex);
-  assert.match(finalHtml, /Rest 3 min before working sets/);
+  assert.match(finalHtml, /Rest 2 min before working sets/);
 });
 
 test('-30s timer button disables at minimum duration and Skip reflects dynamic minimum rest', () => {
@@ -356,27 +356,27 @@ test('showToast renders untrusted strings strictly with textContent and never in
   assert.equal(toastEl.innerHTML, '');
 });
 
-test('resetRoutine handles activeDayIndex >= 5 and rolls back cleanly on storage quota errors', () => {
+test('resetRoutine handles a day beyond the scheduled and home workouts and rolls back cleanly on storage quota errors', () => {
   const { app, values, failOnce } = createHarness();
-  app.activeDayIndex = 5;
+  app.activeDayIndex = app.routine.length;
   app.routine.push({
     id: 'onetime_test',
     title: 'Extra',
     oneTime: true,
     exercises: [{ id: 'ot_ex', name: 'Custom Curl', muscle: 'Biceps', sets: 2, targetReps: '8–12', restSeconds: 120, increment: 5 }]
   });
-  app.session = app.initNewSession(5);
+  app.session = app.initNewSession(app.activeDayIndex);
   app.session.logs.ot_ex[0].weight = 35;
   app.session.logs.ot_ex[0].completed = true;
 
   // Fail transaction -> memory and routine unchanged
   failOnce(app.storageKeys.routineRev);
   assert.equal(app.resetRoutine({ skipConfirm: true }), false);
-  assert.equal(app.routine.length, 6);
+  assert.equal(app.routine.length, 7);
 
   // Succeed -> activeDayIndex clamps to default bounds and draft retained
   assert.equal(app.resetRoutine({ skipConfirm: true }), true);
-  assert.equal(app.routine.length, 5);
+  assert.equal(app.routine.length, 6);
   assert.equal(app.activeDayIndex, 4);
   assert.ok(app.getSavedDrafts().some(d => d.session.dayId === 'onetime_test'));
   assert.equal(values.get(app.storageKeys.routineRev), app.CURRENT_ROUTINE_REV);

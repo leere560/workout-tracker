@@ -44,7 +44,7 @@ const os = require('node:os');
         document.activeElement.blur();
       });
       await check();
-      assert.match(await overview.innerText(), /5 \/ 16/);
+      assert.match(await overview.innerText(), /5 \/ 21/);
       assert.match(await overview.innerText(), /28m/);
       await page.screenshot({ path: path.join(os.tmpdir(), 'liftlog-header-' + width + '.png'), clip: { x:0, y:0, width, height:190 } });
       await overview.tap();

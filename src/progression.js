@@ -252,7 +252,7 @@
   hasSessionProgress(session) {
     if (!session?.logs) return false;
     const day = this.routine?.find(day => day.id === session.dayId);
-    const defaultOrder = day?.exercises.map(ex => ex.id);
+    const defaultOrder = day && this.sessionExercises(day, session).map(ex => ex.id);
     const orderChanged = Array.isArray(session.exerciseOrder) && defaultOrder &&
       JSON.stringify(session.exerciseOrder) !== JSON.stringify(defaultOrder);
     return Boolean(session.startTime || Object.values(session.logs).some(sets => sets.some(s => s.completed)) ||
@@ -288,7 +288,7 @@
 
   normalizeSessionFlow(session, day = this.routine.find(day => day.id === session.dayId)) {
     this.ensureHipMachineRows(session, day);
-    const ids = day?.exercises.map(ex => ex.id) || [];
+    const ids = this.sessionExercises(day, session).map(ex => ex.id);
     const order = Array.isArray(session.exerciseOrder) ? session.exerciseOrder : [];
     session.exerciseOrder = [...new Set([...order.filter(id => ids.includes(id)), ...ids])];
     if (!session.warmups || typeof session.warmups !== 'object' || Array.isArray(session.warmups)) session.warmups = {};
@@ -320,6 +320,7 @@
   },
 
   getScheduledWeekday(day) {
+    if (day.alternateFor) return -1;
     const defaults = typeof DEFAULT_ROUTINE === 'undefined' ? [] : DEFAULT_ROUTINE;
     const title = defaults.find(original => original.id === day.id)?.title || day.title || '';
     const weekday = /^\s*(sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?)\b/i.exec(title)?.[1].slice(0, 3).toLowerCase();
@@ -374,13 +375,14 @@
     if (!schedule.length || !date) return 0;
     const history = this.history || [];
     const completed = new Map();
+    const scheduledId = id => this.routine.find(day => day.id === id)?.alternateFor || id;
     history.forEach(record => {
       const id = this.getHistoryDayId(record), week = this.getLocalWeekKey(record?.date);
       if (!id || !week) return;
       if (!completed.has(week)) completed.set(week, new Set());
-      completed.get(week).add(id);
+      completed.get(week).add(scheduledId(id));
       if (Array.isArray(record?.replacesDayIds)) {
-        record.replacesDayIds.forEach(replacedId => { if (replacedId) completed.get(week).add(replacedId); });
+        record.replacesDayIds.forEach(replacedId => { if (replacedId) completed.get(week).add(scheduledId(replacedId)); });
       }
     });
     date.setHours(12, 0, 0, 0);
@@ -608,18 +610,32 @@
   },
 
   isSupersetEnabled(ex) {
+    if (ex?.superset?.id === 'upper_b_chest_side' && this.session?.dayId === 'sat___upper_b' &&
+        !this.session.logs?.sat___upper_b_lateral) return false;
     return Boolean(ex?.superset && !this.session?.disabledSupersets?.[ex.superset.id]);
+  },
+
+  straightRestMinimum(ex) {
+    return [75, 90].includes(ex?.minRestSeconds) ? ex.minRestSeconds : 120;
   },
 
   getRestSeconds(ex) {
     if (this.isSupersetEnabled(ex)) {
       return this.parseRestSeconds(ex.superset.restSeconds || ex.superset.rest);
     }
-    return Math.max(120, this.parseRestSeconds(ex?.restSeconds || ex?.rest));
+    return Math.max(this.straightRestMinimum(ex), this.parseRestSeconds(ex?.restSeconds || ex?.rest));
+  },
+
+  sessionExercises(day, session) {
+    if (!day?.weekendVersion || day.id !== 'sat___upper_b' || session?.dayId !== day.id ||
+        session.weekendVersion || session.logs?.sat___upper_b_lateral) return day?.exercises || [];
+    // A protected Saturday draft predates the new pair. Keep its order and straight flyes.
+    return day.exercises.filter(ex => session.logs?.[ex.id]).map(ex =>
+      ex.superset?.id === 'upper_b_chest_side' ? { ...ex, superset: null } : ex);
   },
 
   getOrderedExercises() {
-    const exercises = this.routine?.[this.activeDayIndex]?.exercises || [];
+    const exercises = this.sessionExercises(this.routine?.[this.activeDayIndex], this.session);
     const byId = new Map(exercises.map(ex => [ex.id, ex]));
     const order = Array.isArray(this.session?.exerciseOrder) ? this.session.exerciseOrder : [];
     const seen = new Set();
@@ -888,7 +904,7 @@
       mapping.direct.forEach(m => { if (result[kind][m]) result[kind][m].direct += count; });
       Object.entries(mapping.indirect).forEach(([m, credit]) => { if (result[kind][m]) result[kind][m].indirect += count * credit; });
     };
-    (this.routine || []).filter(day => !day.oneTime).forEach(day => day.exercises.forEach(ex => add('planned', ex.name, ex.muscle, this.deloadActive ? Math.max(2, Math.floor(ex.sets * 0.67)) : ex.sets)));
+    (this.routine || []).filter(day => !day.oneTime && !day.alternateFor).forEach(day => day.exercises.forEach(ex => add('planned', ex.name, ex.muscle, this.deloadActive ? Math.max(2, Math.floor(ex.sets * 0.67)) : ex.sets)));
     const cutoff = now - 7 * 86400000;
     const recent = date => { const value = new Date(date).getTime(); return value >= cutoff && value <= now; };
     const savedSessionIds = new Set((this.history || []).map(h => h.sessionId).filter(Boolean));

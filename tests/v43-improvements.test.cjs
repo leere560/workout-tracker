@@ -376,7 +376,7 @@ test('retired Sunday combo does not auto-provision, removes untouched legacy cop
   values.delete('routine');
   const fresh = app.loadRoutine();
   assert.equal(fresh.some(d => d.id === comboId), false);
-  assert.equal(fresh.length, 5);
+  assert.equal(fresh.filter(day => !day.alternateFor).length, 5);
 
   // Untouched legacy combo in saved routine gets cleaned up automatically
   const withUntouched = [...clone(fresh), app.buildOneTimeSundayComboDay(fresh)];
@@ -388,7 +388,7 @@ test('retired Sunday combo does not auto-provision, removes untouched legacy cop
   // In-progress combo session is preserved
   const withActive = [...clone(fresh), app.buildOneTimeSundayComboDay(fresh)];
   app.routine = clone(withActive);
-  const activeSession = app.initNewSession(5);
+  const activeSession = app.initNewSession(withActive.findIndex(day => day.id === comboId));
   activeSession.logs.combo_upper_b_arms_ex1[0].completed = true;
   values.set('routine', JSON.stringify(withActive));
   values.set('routineRev', '22');

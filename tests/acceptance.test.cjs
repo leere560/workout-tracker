@@ -15,7 +15,7 @@ test('the program is preserved except the explicitly approved revisions', () => 
   const changes = {
     fri___lower_a_ex1: {name: 'Hack Squat'},
     mon__lower_b_ex_hip_thrust: {name: '45-Degree Back Extension', sets: 3, targetReps: '10–12'},
-    wed___upper_a_opt_facepull: {name: 'Machine Reverse Pec Deck / Rear Delt'},
+    wed___upper_a_opt_facepull: {name: 'Machine Reverse Pec Deck / Rear Delt', sets: 3},
     sat___upper_b_ex1: {name: 'Incline Dumbbell Bench Press'},
     sat___upper_b_ex3: {name: 'Seated Dumbbell Shoulder Press'},
     sun___db_arms_ex2: {name: 'Leaning Dumbbell Lateral Raise', targetReps: '10–12'},
@@ -30,6 +30,19 @@ test('the program is preserved except the explicitly approved revisions', () => 
     {id: 'fri___lower_a_ex_adduction', name: 'Seated Hip Adduction', sets: 2, targetReps: '12–20'});
   const monday = expected.find(day => day.id === 'mon__lower_b');
   monday.exercises.splice(5, 0, {id: 'mon__lower_b_ex_adduction', name: 'Seated Hip Adduction', sets: 2, targetReps: '12–20'});
+  expected[2].exercises.push(
+    {id: 'sat___upper_b_lateral', name: 'Machine Lateral Raise', sets: 3, targetReps: '10–15'},
+    {id: 'sat___upper_b_rear', name: 'Machine Reverse Pec Deck / Rear Delt', sets: 2, targetReps: '10–15'});
+  const [home] = expected.splice(3, 1, {id: 'sun___arms', title: 'Sun - Arms', exercises: [
+    {id: 'sun___arms_overhead', name: 'Overhead Cable Triceps Extension', sets: 3, targetReps: '10–15'},
+    {id: 'sun___arms_bayesian', name: 'Bayesian Cable Curl', sets: 3, targetReps: '10–15'},
+    {id: 'sun___arms_dip', name: 'Seated Triceps Dip Machine', sets: 3, targetReps: '8–12'},
+    {id: 'sun___arms_preacher', name: 'Machine Preacher Curl', sets: 3, targetReps: '8–12'},
+    {id: 'sun___arms_crossbody', name: 'Single-Arm Crossbody Cable Triceps Extension', sets: 3, targetReps: '10–15'},
+    {id: 'sun___arms_hammer', name: 'Cable Rope Hammer Curl', sets: 3, targetReps: '10–15'},
+    {id: 'sun___arms_reverse', name: 'EZ-Bar Reverse Curl', sets: 2, targetReps: '10–15'}
+  ]});
+  expected.push(home);
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
 });
 

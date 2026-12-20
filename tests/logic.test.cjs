@@ -34,10 +34,13 @@ function harness() {
   return { app, values, skip, advance: seconds => { now += seconds * 1000; } };
 }
 
-test('every straight rest is at least two minutes and seated curl superset is 75 seconds', () => {
+test('straight rest honors prescribed short intervals or the two-minute minimum and seated curl superset is 75 seconds', () => {
   const { app } = harness();
   for (const day of app.routine) for (const ex of day.exercises) {
-    assert.ok(ex.restSeconds >= 120);
+    const short = {wed___upper_a_ex4: 75, wed___upper_a_opt_facepull: 75, sat___upper_b_ex2: 90,
+      sat___upper_b_rear: 75, sun___arms_reverse: 75};
+    if (short[ex.id]) assert.equal(app.getRestSeconds(ex), short[ex.id]);
+    else assert.ok(ex.restSeconds >= 120);
     assert.equal(ex.rest, app.formatRest(ex.restSeconds));
     if (ex.superset) {
       assert.equal(ex.superset.rest, app.formatRest(ex.superset.restSeconds) === '1 min' ? '60 sec' : app.formatRest(ex.superset.restSeconds));

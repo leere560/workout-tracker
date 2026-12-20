@@ -265,6 +265,7 @@
           if (parsed.id && this.history.some(workout => (workout.sessionId || workout.sessionSnapshot?.id) === parsed.id)) return this.initNewSession(dayIndex);
           parsed.dayTitle ||= day.title;
           parsed.swaps ||= {};
+          this.upgradeUnstartedWeekend(parsed, day);
           // Only a provably untouched session may be recalculated when deload changes.
           const untouched = parsed.initialLogs && !this.hasSessionProgress(parsed);
           if (untouched && Boolean(parsed.deload) !== Boolean(this.deloadActive)) return this.initNewSession(dayIndex);
@@ -359,6 +360,7 @@
     const sourceDay = sourceRoutine?.find(day => day.id === session.dayId);
     const targets = Object.assign(Object.create(this), state, { routine, session, deloadActive: Boolean(session.deload) });
     if (day.id === 'fri___lower_a') targets.ensureHipMachineRows(session, day);
+    if (!preserveDraft) targets.upgradeUnstartedWeekend(session, day);
     const untouched = !preserveDraft && session.initialLogs && !targets.hasSessionProgress(session);
     targets.reconcileMondaySession(session, day, { preserve: !untouched });
     day.exercises.forEach(ex => {
@@ -585,7 +587,7 @@
   },
 
   historyCoverage() {
-    const exercises = new Set(this.routine.filter(day => !day.oneTime)
+    const exercises = new Set(this.routine.filter(day => !day.oneTime && !day.alternateFor)
       .flatMap(day => day.exercises.map(ex => this.getCanonicalExerciseName(ex.name))));
     const missing = [...exercises].filter(name => !this.getPreviousExercisePerformance(name));
     return { total: exercises.size, matched: exercises.size - missing.length, missing };

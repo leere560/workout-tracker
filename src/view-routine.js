@@ -9,7 +9,7 @@
     const direct = new Map(), unmapped = [];
     let sets = 0;
     for (const day of routine) {
-      if (day.oneTime) continue;
+      if (day.oneTime || day.alternateFor) continue;
       for (const ex of day.exercises) {
         if (ex.isOptional) continue;
         sets += ex.sets;
@@ -31,7 +31,7 @@
     const removed = current.exercises.filter(ex => !day.exercises.some(candidate => candidate.id === ex.id));
     return `<div class="rd-review">
       <h3>Review changes</h3>
-      <p>${day.oneTime ? 'One-time workout. Weekly plan unchanged.' : `Weekly working sets <b>${before.sets} → ${after.sets}</b> · Standard week, excluding optional sets`}</p>
+      <p>${day.alternateFor ? 'Home option. Weekly plan unchanged.' : day.oneTime ? 'One-time workout. Weekly plan unchanged.' : `Weekly working sets <b>${before.sets} → ${after.sets}</b> · Standard week, excluding optional sets`}</p>
       ${changes.length ? `<h4>Direct sets per week</h4>${changes.map(m => `<div class="rd-line"><span>${this.escapeHtml(m)}</span><b>${before.direct.get(m) || 0} → ${after.direct.get(m) || 0}</b></div>`).join('')}` : '<p>Direct muscle totals unchanged.</p>'}
       ${omitted.length ? `<p>No muscle mapping for ${this.escapeHtml(omitted.join(', '))}.</p>` : ''}
       ${removed.length ? `<p>Removing ${this.escapeHtml(removed.map(ex => ex.name).join(', '))}.</p>` : ''}
@@ -43,7 +43,7 @@
     const e = value => this.escapeHtml(String(value ?? ''));
     const paired = group.length > 1;
     const lead = this.getSupersetWorkingOrder(group);
-    const rest = ex => this.formatRest(ex.superset ? this.parseRestSeconds(ex.superset.restSeconds || ex.superset.rest) : Math.max(120, this.parseRestSeconds(ex.restSeconds || ex.rest)));
+    const rest = ex => this.formatRest(ex.superset ? this.parseRestSeconds(ex.superset.restSeconds || ex.superset.rest) : Math.max(this.straightRestMinimum(ex), this.parseRestSeconds(ex.restSeconds || ex.rest)));
     const sameRest = group.every(ex => rest(ex) === rest(group[0]));
     const view = Object.assign(Object.create(this), { routine: [day], session: null });
     const sled = lead.length === 2 && lead.some(ex => ex.name === '45° Leg Press') &&
@@ -61,7 +61,7 @@
         <button type="button" class="secondary-btn insight-danger delete-routine-ex-btn" data-dayid="${e(day.id)}" data-exid="${id}" aria-label="Remove ${name}" ${day.exercises.length <= 1 ? 'disabled' : ''}>Remove</button>
       </div></div>`;
       return `<details class="program-day rd-info" data-exid="${id}"><summary>${text}<span aria-hidden="true">›</span></summary>
-        <div class="rd-detail"><small>${e(ex.muscle)} · ${e(ex.increment || 5)} lb step${paired ? ' · Straight rest ' + this.formatRest(Math.max(120, this.parseRestSeconds(ex.restSeconds || ex.rest))) : ''}</small>
+        <div class="rd-detail"><small>${e(ex.muscle)} · ${e(ex.increment || 5)} lb step${paired ? ' · Straight rest ' + this.formatRest(Math.max(this.straightRestMinimum(ex), this.parseRestSeconds(ex.restSeconds || ex.rest))) : ''}</small>
         ${ex.notes ? `<p>${e(ex.notes)}</p>` : ''}
         ${reviewing ? '' : `<button type="button" class="secondary-btn rd-warm" data-exid="${id}" aria-label="Warm-up preferences for ${name}">Warm-ups · ${warm}</button>`}
         </div></details>`;
@@ -86,7 +86,7 @@
 
   renderRoutineEditor() {
     const e = value => this.escapeHtml(String(value ?? ''));
-    const permanentDays = this.routine.filter(day => !day.oneTime);
+    const permanentDays = this.routine.filter(day => !day.oneTime && !day.alternateFor);
     const exercises = permanentDays.flatMap(day => day.exercises).filter(ex => !ex.isOptional);
     const normalSets = exercises.reduce((sum, ex) => sum + ex.sets, 0);
     const deloadSets = exercises.reduce((sum, ex) => sum + Math.max(2, Math.floor(ex.sets * .67)), 0);
@@ -111,11 +111,11 @@
         ${this.routineEdit ? '' : `<button type="button" id="routineSettingsBtn" aria-label="Settings & backup" title="Settings & backup">${gear}</button>`}</div>
         <small>${permanentDays.length} training days · ${normalSets} planned sets${this.deloadActive ? ' · Deload active' : ''}</small>
         ${reminder.shouldRemind && !this.routineEdit ? '<button class="rd-reminder" type="button">Backup reminder · Open settings →</button>' : ''}
-        ${this.routineEdit ? '' : `<div class="rd-days" role="group" aria-label="Training day">${this.routine.map((d, i) => `<button type="button" data-day-index="${i}" aria-pressed="${d === selected}" aria-label="${e(d.title)}">${e(d.oneTime ? d.title : String(d.title || d.id).split(/\s*[-–—]\s*/)[0])}</button>`).join('')}</div>`}
+        ${this.routineEdit ? '' : `<div class="rd-days" role="group" aria-label="Training day">${this.routine.map((d, i) => `<button type="button" data-day-index="${i}" aria-pressed="${d === selected}" aria-label="${e(d.title)}">${e(d.alternateFor ? 'Home · ' + d.title.replace(/^Sun - /, '') : d.oneTime ? d.title : String(d.title || d.id).split(/\s*[-–—]\s*/)[0])}</button>`).join('')}</div>`}
         <div class="rd-line rd-title"><h3>${e(title)}</h3>
           ${!this.routineEdit ? '<button type="button" id="editDayBtn"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 17 3l4 4-13 13-5 1z M14 6l4 4"/></svg> Edit day</button>' : ''}
         </div>
-        <small>${day.exercises.length} exercises · ${daySets} working sets${day.oneTime ? ' · One-time' : ''}</small>
+        <small>${day.exercises.length} exercises · ${daySets} working sets${day.alternateFor ? ' · Home option, replaces Sunday' : day.oneTime ? ' · One-time' : ''}</small>
         ${reviewing ? this.routineDayPreview(day) : ''}
         ${this.routineEdit ? `<div class="rd-user-actions">
           <button type="button" class="secondary-btn" id="cancelDayBtn">${reviewing ? 'Back to editing' : 'Cancel'}</button>
@@ -409,7 +409,8 @@
       ? otherExercises.find(e => e.superset?.id === existing.superset.id)?.id || ''
       : '';
     const currentSsRest = existing?.superset?.restSeconds || 60;
-    const currentRest = Math.max(120, existing?.restSeconds || 120);
+    const minRest = this.straightRestMinimum(existing);
+    const currentRest = Math.max(minRest, existing?.restSeconds || 120);
     const currentIncrement = existing?.increment || 5;
 
     const titleEl = document.getElementById('summaryModalTitle');
@@ -437,7 +438,7 @@
         <div class="form-row-two">
           <div class="form-group">
             <label for="editExRest">Straight rest</label>
-            <select id="editExRest" class="form-control">${[[120, '2 min'], [150, '2.5 min'], [180, '3 min'], [240, '4 min']].map(([sec, label]) => `<option value="${sec}" ${currentRest === sec ? 'selected' : ''}>${label}</option>`).join('')}</select>
+            <select id="editExRest" class="form-control">${[[75, '75 sec'], [90, '90 sec'], [120, '2 min'], [150, '2.5 min'], [180, '3 min'], [240, '4 min']].filter(([sec]) => sec >= minRest).map(([sec, label]) => `<option value="${sec}" ${currentRest === sec ? 'selected' : ''}>${label}</option>`).join('')}</select>
           </div>
           <div class="form-group">
             <label for="editExIncrement">Weight step</label>
@@ -503,7 +504,6 @@
     const name = String(fields?.name || '').trim();
     const sets = Number(fields?.sets);
     const targetReps = String(fields?.targetReps || '').trim();
-    const restSeconds = Math.max(120, Number(fields?.restSeconds) || 120);
     const increment = [1, 2.5, 5, 10].includes(Number(fields?.increment)) ? Number(fields.increment) : 5;
     if (!name || !Number.isInteger(sets) || sets < 1 || sets > 10 || !targetReps) {
       this.showToast('Enter a valid name, 1–10 sets, and a target rep range.');
@@ -515,6 +515,7 @@
     if (!day) return false;
     let ex = exId ? day.exercises.find(e => e.id === exId) : null;
     const isNew = !ex;
+    const restSeconds = Math.max(this.straightRestMinimum(ex), Number(fields?.restSeconds) || 120);
     if (!ex) {
       ex = {
         id: `${dayId}_custom_${Date.now().toString(36)}`,
@@ -711,7 +712,7 @@
   openOneTimeBuilderModal() {
     if (!this.summaryContentEl) return;
     const todayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()];
-    const permanentDays = this.routine.filter(day => !day.oneTime);
+    const permanentDays = this.routine.filter(day => !day.oneTime && !day.alternateFor);
     const titleEl = document.getElementById('summaryModalTitle');
     if (titleEl) titleEl.textContent = 'Create one-time workout';
     this.summaryContentEl.innerHTML = `
@@ -893,7 +894,8 @@
     if (this.session && this.hasSessionProgress(this.session)) {
       this.retainSavedDraft(this.session, writes);
     }
-    const nextDayIndex = Math.min(Math.max(0, this.activeDayIndex || 0), nextRoutine.length - 1);
+    const currentIndex = nextRoutine.findIndex(day => day.id === this.session?.dayId);
+    const nextDayIndex = currentIndex >= 0 ? currentIndex : nextRoutine.findLastIndex(day => !day.alternateFor);
     const staged = Object.assign(Object.create(this), { routine: nextRoutine });
     const nextSession = staged.initNewSession(nextDayIndex);
     writes.set(this.getSessionKey(nextSession.dayId), JSON.stringify(nextSession));

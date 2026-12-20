@@ -1079,7 +1079,7 @@ const LIFTLOG_DEFAULTS = {
   sun___db_arms_ex2: 'Leaning Dumbbell Lateral Raise',
   mon__lower_b_ex2: '45° Leg Press'
 };
-const DEFAULT_ROUTINE = V45_ROUTINE.map(day => ({
+const V49_ROUTINE = V45_ROUTINE.map(day => ({
   ...day,
   exercises: day.exercises.map(ex => {
     const name = LIFTLOG_DEFAULTS[ex.id];
@@ -1112,7 +1112,147 @@ function addFridayHipExercises(day) {
   day.fridayHipVersion = 1;
 }
 
-addFridayHipExercises(DEFAULT_ROUTINE.find(day => day.id === 'fri___lower_a'));
+addFridayHipExercises(V49_ROUTINE.find(day => day.id === 'fri___lower_a'));
+
+// Keep the v49 Sunday and its original IDs intact for old sessions and the home option.
+// Gym exercises have separate IDs and require a load on their own equipment.
+function workoutPair(id, tag, name, restSeconds, tip) {
+  return { id, tag, name, restSeconds, rest: `${restSeconds} sec`, tip };
+}
+
+function gymLift(id, name, muscle, sets, targetReps, notes, superset = null, restSeconds = 120) {
+  return {
+    id, name, muscle, sets, targetReps, notes, superset, isOptional: false,
+    startingWeight: '', needsBaseline: true, increment: 5,
+    restSeconds, rest: restSeconds === 120 ? '2 min' : `${restSeconds} sec`,
+    ...(restSeconds < 120 ? { minRestSeconds: restSeconds } : {}),
+    videoUrl: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' technique')
+  };
+}
+
+const flyePair = tag => workoutPair('upper_b_chest_side', tag, 'Chest + Side Delts', 60,
+  'Alternate for three rounds, then finish with the fourth flye set. Rest 60 seconds after each set.');
+const stretchPair = tag => workoutPair('arms_stretch', tag, 'Overhead Extension + Bayesian Curl', 60,
+  'Warm up with light sets, then alternate. Rest 60 seconds after each exercise.');
+const machinePair = tag => workoutPair('arms_machines', tag, 'Dip + Preacher Curl', 75,
+  'Alternate machines. Rest 75 seconds after each exercise.');
+const cablePair = tag => workoutPair('arms_cables', tag, 'Crossbody Extension + Hammer Curl', 60,
+  'Train both sides before resting. Rest 60 seconds after each exercise.');
+
+const SATURDAY_DELTS = [
+  gymLift('sat___upper_b_lateral', 'Machine Lateral Raise', 'Side Delts', 3, '10–15',
+    'Align your shoulders with the pivots. Lead with the elbows, keep shoulders down and lower under control.', flyePair('5B')),
+  gymLift('sat___upper_b_rear', 'Machine Reverse Pec Deck / Rear Delt', 'Rear Delts', 2, '10–15',
+    'Keep your chest against the pad. Sweep the handles out with soft elbows and avoid shrugging.', null, 75)
+];
+
+const SUNDAY_ARMS = {
+  id: 'sun___arms', title: 'Sun - Arms', tag: 'Arms',
+  exercises: [
+    gymLift('sun___arms_overhead', 'Overhead Cable Triceps Extension', 'Triceps', 3, '10–15',
+      'Start with light warm-ups. Keep upper arms steady and lower for 2–3 seconds into a comfortable stretch. Leave two reps in reserve through the first two Sundays.', stretchPair('1A')),
+    gymLift('sun___arms_bayesian', 'Bayesian Cable Curl', 'Biceps', 3, '10–15',
+      'Face away from the low pulley. Keep your palm up and upper arm slightly behind you. Control the return. Log both sides as one set.', stretchPair('1B')),
+    gymLift('sun___arms_dip', 'Seated Triceps Dip Machine', 'Triceps', 3, '8–12',
+      'Stay upright with elbows close. Use a comfortable depth. Swap to V-bar pushdowns if your chest or shoulders limit you after Saturday.', machinePair('2A')),
+    gymLift('sun___arms_preacher', 'Machine Preacher Curl', 'Biceps', 3, '8–12',
+      'Keep upper arms against the pad. Lower slowly and change direction without bouncing.', machinePair('2B')),
+    gymLift('sun___arms_crossbody', 'Single-Arm Crossbody Cable Triceps Extension', 'Triceps', 3, '10–15',
+      'Keep the upper arm steady. Extend diagonally across your body, then return under control. Log both sides as one set.', cablePair('3A')),
+    gymLift('sun___arms_hammer', 'Cable Rope Hammer Curl', 'Biceps', 3, '10–15',
+      'Keep a neutral grip and straight wrists. Curl without swinging or leaning back. Lower slowly.', cablePair('3B')),
+    gymLift('sun___arms_reverse', 'EZ-Bar Reverse Curl', 'Forearms', 2, '10–15',
+      'Use an overhand grip, keep wrists neutral and pin elbows to your sides. Leave one or two clean reps in reserve.', null, 75)
+  ]
+};
+
+function addGymAlternatives(lift, alternatives) {
+  const choices = alternatives.map(([name, type, notes]) => ({
+    name, type, notes, muscle: lift.muscle, targetReps: lift.targetReps,
+    videoUrl: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' technique')
+  }));
+  const existing = EXERCISE_SUBSTITUTIONS[lift.name] || [];
+  EXERCISE_SUBSTITUTIONS[lift.name] = [...choices, ...existing.filter(sub => !choices.some(choice => choice.name === sub.name))];
+}
+
+addGymAlternatives(SATURDAY_DELTS[0], [
+  ['Cable Lateral Raise', 'Cable', 'Raise the elbow out to the side, keeping the shoulder down.'],
+  ['Leaning Dumbbell Lateral Raise', 'Dumbbell', 'Hold a support, lean slightly away and lift without swinging.']
+]);
+addGymAlternatives(SATURDAY_DELTS[1], [
+  ['Chest-Supported DB Rear Flye', 'Dumbbell', 'Lie against an incline bench and sweep the arms wide.'],
+  ['Cable Rear-Delt Flye', 'Cable', 'Reach across to opposite cables, then open with elbows slightly bent.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[0], [
+  ['Standing / Seated DB Overhead Triceps Extension', 'Dumbbell', 'Sit upright and lower the dumbbell behind your head with elbows steady.'],
+  ['EZ-Bar French Press', 'Barbell', 'Use a comfortable grip and lower the bar slowly behind the head.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[1], [
+  ['Incline Dumbbell Curl', 'Dumbbell', 'Set the bench to 45°. Keep your upper arms behind your torso.'],
+  ['Cable Biceps Curl', 'Cable', 'Face the low pulley and curl without moving your upper arms.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[2], [
+  ['V-Bar Pushdown', 'Cable', 'Pin elbows close to your ribs and press the handle down.'],
+  ['EZ-Bar Skull Crusher', 'Barbell', 'Lie on a bench and bend at the elbows, lowering slowly behind the forehead.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[3], [
+  ['EZ-Bar Preacher Curl', 'Barbell', 'Rest upper arms on the pad and lower the bar slowly.'],
+  ['DB Spider Curl', 'Dumbbell', 'Lie chest down on an incline bench. Curl with arms hanging straight down.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[4], [
+  ['Single-Arm Cable Pushdown', 'Cable', 'Keep the elbow beside your torso. Complete both sides per set.'],
+  ['Straight-Bar Pushdown', 'Cable', 'Keep wrists straight and elbows still as you press down.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[5], [
+  ['DB Hammer Curl', 'Dumbbell', 'Keep palms facing inward and curl without swinging.'],
+  ['Crossbody DB Hammer Curl', 'Dumbbell', 'Curl toward the opposite shoulder with a neutral grip.']
+]);
+addGymAlternatives(SUNDAY_ARMS.exercises[6], [
+  ['Cable Reverse Curl', 'Cable', 'Use an overhand grip on the low pulley and keep wrists neutral.'],
+  ['Standing Dumbbell Reverse Curl', 'Dumbbell', 'Curl palms down with elbows close and wrists straight.']
+]);
+EXERCISE_ALIASES['Bayesian Cable Curl'] = 'Cable Bayesian / Behind-the-Back Curl';
+EXERCISE_ALIASES['Machine Preacher Curl'] = 'Preacher Curl Machine';
+
+function applyWeekendProgram(routine) {
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const wed = routine.find(day => day.id === 'wed___upper_a');
+  const sat = routine.find(day => day.id === 'sat___upper_b');
+  const addDelts = sat && !sat.weekendVersion;
+  for (const day of [wed, sat]) {
+    if (!day || day.weekendVersion === 1) continue;
+    const prior = V49_ROUTINE.find(old => old.id === day.id);
+    for (const ex of day.exercises) {
+      const original = prior.exercises.find(item => item.id === ex.id);
+      if (!original || original.name !== ex.name) continue;
+      const rear = ex.id === 'wed___upper_a_opt_facepull';
+      if (rear && ex.sets === 2) ex.sets = 3;
+      if (ex.restSeconds !== original.restSeconds) continue;
+      const seconds = rear || ex.id === 'wed___upper_a_ex4' ? 75 : ex.id === 'sat___upper_b_ex2' ? 90 : 120;
+      ex.restSeconds = seconds;
+      ex.rest = seconds === 120 ? '2 min' : `${seconds} sec`;
+      if (seconds < 120) ex.minRestSeconds = seconds;
+    }
+    day.weekendVersion = 1;
+  }
+  if (addDelts) {
+    const flye = sat.exercises.find(ex => ex.id === 'sat___upper_b_ex4' && ex.name === 'Machine Pec Deck Flye');
+    const additions = clone(SATURDAY_DELTS).filter(ex => !sat.exercises.some(item => item.id === ex.id || item.name === ex.name));
+    const lateral = additions.find(ex => ex.superset);
+    if (lateral && flye && !flye.superset) flye.superset = flyePair('5A');
+    else if (lateral) lateral.superset = null;
+    sat.exercises.splice(flye ? sat.exercises.indexOf(flye) + 1 : sat.exercises.length, 0, ...additions);
+  }
+  const home = routine.find(day => day.id === 'sun___db_arms');
+  if (home && !routine.some(day => day.id === SUNDAY_ARMS.id)) {
+    home.alternateFor = SUNDAY_ARMS.id;
+    routine.splice(routine.indexOf(home), 1, clone(SUNDAY_ARMS));
+    routine.push(home);
+  }
+}
+
+const DEFAULT_ROUTINE = JSON.parse(JSON.stringify(V49_ROUTINE));
+applyWeekendProgram(DEFAULT_ROUTINE);
 
 if (typeof module !== "undefined") {
   module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION };

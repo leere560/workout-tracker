@@ -52,7 +52,7 @@
     const ex = this.findExerciseById(exId);
     const row = set || this.getWarmupSets(exId).find(s => this.isSetPending(s));
     if (!finalWarmup) return Math.max(90, Number(row?.rest) || 90);
-    return Math.max(this.isSupersetEnabled(ex) ? 0 : 120, Number(row?.finalRest) || this.getRestSeconds(ex));
+    return Math.max(this.isSupersetEnabled(ex) ? 0 : this.straightRestMinimum(ex), Number(row?.finalRest) || this.getRestSeconds(ex));
   },
 
   // Suggestions are passive. Rendering does not start the clock, save, or mark activity.
@@ -147,6 +147,7 @@
     const ctx = this.warmupContext(exId);
     if (!ctx || !this.summaryContentEl || !this.summaryModalEl) return;
     const { current, partner, name } = ctx;
+    const minimum = partner ? 1 : this.straightRestMinimum(ctx.ex);
     const pref = this.getWarmupPreference(exId);
     const match = s => !s.exerciseName || s.exerciseName === name;
     const rows = current ? this.getWarmupSets(exId).filter(match) : [];
@@ -176,9 +177,9 @@
           'Percentages use the working load, rounded to your weight step.'} Fixed weights use the exact pounds entered.</p>
         <div class="warmup-rest-fields">
           <label>Between (sec)<input type="number" inputmode="numeric" name="rest" min="90" max="3600" required value="${pref.rest}"></label>
-          <label>After last (sec)<input type="number" inputmode="numeric" name="finalRest" min="${partner ? 1 : 120}" max="3600" value="${pref.finalRest === null ? '' : Math.max(partner ? 1 : 120, pref.finalRest)}" placeholder="Default"></label>
+          <label>After last (sec)<input type="number" inputmode="numeric" name="finalRest" min="${minimum}" max="3600" value="${pref.finalRest === null ? '' : Math.max(minimum, pref.finalRest)}" placeholder="Default"></label>
         </div>
-        <p>Rest at least 90 sec between warm-ups. Leave the last field blank to follow the exercise rest.${partner ? '' : ' Straight sets have a 120 sec minimum.'}</p>
+        <p>Rest at least 90 sec between warm-ups. Leave the last field blank to follow the exercise rest.${partner ? '' : ' Straight sets have a ' + minimum + ' sec minimum.'}</p>
         ${current && !weight && !started ? '<p>Enter a working load above 0 lb before adding warm-ups today.</p>' : ''}
         ${started ? '<p>Current warm-ups are preserved. Edit their values in the workout. Saved preferences apply next time.</p>' : ''}
         <p role="alert"></p>

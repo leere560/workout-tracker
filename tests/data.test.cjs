@@ -106,3 +106,106 @@ test('warmup uses the current equipment baseline rather than an earlier complete
  app.updateNowLiftingHUD=()=>{};app.revealWorkoutSet=()=>{};assert.equal(app.addWarmupSets(ex.id),false);assert.equal(app.getWarmupSets(ex.id).length,0);
  app.session.logs[ex.id][1].weight=50;assert.equal(app.addWarmupSets(ex.id),true);const rows=app.getWarmupSets(ex.id);assert.equal(rows.length,3);assert.ok(rows.every(row=>row.exerciseName==='New equipment' && row.weight<=50));assert.equal(rows[0].weight,Math.round(25/app.getExerciseIncrement(ex,'New equipment'))*app.getExerciseIncrement(ex,'New equipment'));
 });
+
+test('v50 counts the gym week once and credits either Sunday option, including legacy completions', () => {
+  const { app } = setup();
+  const [wed, fri, sat, sun, mon, home] = app.routine;
+  assert.equal(home.alternateFor, sun.id);
+  assert.deepEqual([wed, fri, sat, sun, mon, home].map(day => day.exercises.reduce((n, ex) => n + ex.sets, 0)), [21,22,21,20,20,15]);
+  assert.equal(app.routineWeek(app.routine).sets, 104);
+  const { planned } = app.calculateWeeklyVolume();
+  assert.deepEqual(['Chest','Back / Lats','Side Delts','Rear Delts','Biceps','Triceps','Forearms'].map(m => planned[m].direct), [10,12,6,5,12,12,2]);
+  const sunday = new Date(2026, 11, 20, 12);
+  assert.equal(app.getSuggestedDayIndex(sunday), 3);
+  for (const record of [{dayId: home.id}, {dayTitle: home.title}, {dayId: sun.id}, {dayId: 'combo', replacesDayIds: [home.id]}]) {
+    app.history = [{ ...record, date: sunday.toISOString() }];
+    assert.equal(app.getSuggestedDayIndex(sunday), 4);
+    assert.equal(app.getSuggestedDayIndex(new Date(2026, 11, 27, 12)), 3);
+  }
+});
+
+test('v50 alternates three rounds before the extra flye, then all Sunday pairs and reverse curls', () => {
+  const {app} = setup();
+  const sequence = index => {
+    app.activeDayIndex = index;
+    app.session = app.initNewSession(index);
+    return Array.from(app.sessionSequence(), ({ ex }) => [ex.superset?.tag || ex.name, app.getRestSeconds(ex)]);
+  };
+  assert.deepEqual(sequence(2).slice(12), [
+    ...Array(3).fill([['5A',60],['5B',60]]).flat(), ['5A',60],
+    ['Machine Reverse Pec Deck / Rear Delt',75], ['Machine Reverse Pec Deck / Rear Delt',75]
+  ]);
+  assert.deepEqual(sequence(3), [
+    ...[60,75,60].flatMap((rest,i) => Array(3).fill([[(i+1)+'A',rest],[(i+1)+'B',rest]]).flat()),
+    ['EZ-Bar Reverse Curl',75], ['EZ-Bar Reverse Curl',75]
+  ]);
+  assert.ok(Object.values(app.session.logs).flat().every(row => row.weight === null && row.needsBaseline));
+  for (const ex of [...app.routine[2].exercises.slice(-2), ...app.routine[3].exercises]) {
+    const options = app.getSubstitutionsForExercise(ex.name, ex);
+    assert.ok(options.length >= 2 && options.slice(0,2).every(o => o.videoUrl && o.notes && !o.name.includes('Alternative')));
+    assert.ok(ex.notes && ex.videoUrl);
+  }
+  const dip = app.routine[3].exercises[2];
+  assert.equal(app.getSubstitutionsForExercise(dip.name, dip)[0].name, 'V-Bar Pushdown');
+  app.session.disabledSupersets[dip.superset.id] = true;
+  assert.equal(app.getRestSeconds(dip),120);
+});
+
+test('v49 upgrade refreshes untouched targets, preserves edited Saturday and home logs, and respects later edits', () => {
+  for (const active of [false, true]) {
+    const {app,context,storage} = setup();
+    app.routine = clone(vm.runInContext('V49_ROUTINE',context));
+    const old = clone(app.routine);
+    const drafts = [0,2,3].map(i => app.initNewSession(i));
+    const [wed,sat,home] = drafts;
+    if (active) for (const session of drafts) Object.values(session.logs)[0][0].weight = 137;
+    storage.set('routine', JSON.stringify(old));
+    storage.set('routineRev', '26');
+    storage.set('gym_saved_draft_old',JSON.stringify(home));
+    storage.set('history', JSON.stringify([{dayId:home.dayId, date:'2026-12-13', exercises:{}}]));
+    for (const session of drafts) storage.set(app.getSessionKey(session.dayId),JSON.stringify(session));
+    const history = storage.get('history');
+    app.routine = app.loadRoutine();
+    assert.equal(storage.get('routineRev'), '27');
+    assert.equal(storage.get('history'), history);
+    assert.equal(storage.get('gym_saved_draft_old'),JSON.stringify(home));
+    assert.deepEqual(clone(app.routine[5].exercises), old[3].exercises);
+    assert.deepEqual(clone(app.loadSession(5).logs), clone(home.logs));
+    assert.equal(app.getWorkingSetCounts(app.loadSession(3)).total,20);
+    for (const [i, draft] of [[0,wed],[2,sat]]) {
+      app.activeDayIndex=i;
+      app.session=app.loadSession(i);
+      assert.equal(app.hasSessionProgress(app.session),active);
+      if (active) {
+        assert.deepEqual(clone(app.session.logs),clone(draft.logs));
+        assert.deepEqual(clone(app.session.exerciseOrder),clone(draft.exerciseOrder));
+        if (i===2) assert.equal(app.getRestSeconds(app.routine[2].exercises[4]),120);
+      } else {
+        assert.equal(app.getWorkingSetCounts().total,21);
+        assert.deepEqual(clone(app.session.logs),clone(app.session.initialLogs));
+      }
+    }
+    assert.equal(app.routineWeek(app.routine).sets,104);
+    app.routine[2].exercises.pop();
+    app.routine[0].exercises.at(-1).sets=2;
+    app.saveRoutine();
+    assert.deepEqual(clone(app.loadRoutine()),clone(app.routine));
+  }
+});
+
+test('restoring a v49 program keeps the home draft separate from gym loads and round-trips the new plan', () => {
+  const {app,context} = setup();
+  const legacy = clone(vm.runInContext('V49_ROUTINE',context));
+  const staged = Object.assign(Object.create(app), {routine:legacy});
+  const home = staged.initNewSession(3), sat = staged.initNewSession(2);
+  home.logs.sun___db_arms_ex3[0].weight = 35;
+  const backup = {routine:legacy,routineRev:'26',history:[],sessions:[sat,home]};
+  const plan=app.prepareBackupImport(backup,{restoreSettings:true});
+  assert.equal(app.applyBackupImport(plan),true);
+  assert.equal(app.loadSession(5).logs.sun___db_arms_ex3[0].weight,35);
+  assert.equal(app.loadSession(3).logs.sun___arms_bayesian[0].weight,null);
+  assert.equal(app.getWorkingSetCounts(app.loadSession(2)).total,21);
+  const roundTrip=app.prepareBackupImport(clone(app.createBackupData()),{restoreSettings:true});
+  assert.equal(roundTrip.nextState.routine.filter(day=>day.alternateFor).length,1);
+  assert.equal(app.routineWeek(roundTrip.nextState.routine).sets,104);
+});

@@ -82,8 +82,8 @@ test('schedule resolves stable IDs after reordering or renaming and accepts cust
   const { app } = setup();
   app.routine.reverse();
   app.routine.forEach(day => { day.title = 'My edited title'; });
-  assert.equal(app.getSuggestedDayIndex(local(21)), 4);
-  assert.equal(app.getSuggestedDayIndex(local(19)), 0);
+  assert.equal(app.routine[app.getSuggestedDayIndex(local(21))].id, 'wed___upper_a');
+  assert.equal(app.routine[app.getSuggestedDayIndex(local(19))].id, 'mon__lower_b');
   app.routine = [{ id: 'custom', title: 'Tuesday - Custom', exercises: [] }, { id: 'free', title: 'Any day', exercises: [] }];
   assert.equal(app.getSuggestedDayIndex(local(19)), 0);
   assert.equal(app.getSuggestedDayIndex(local(21)), 0);
