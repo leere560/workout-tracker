@@ -376,7 +376,8 @@ test('retired Sunday combo does not auto-provision, removes untouched legacy cop
   values.delete('routine');
   const fresh = app.loadRoutine();
   assert.equal(fresh.some(d => d.id === comboId), false);
-  assert.equal(fresh.filter(day => !day.alternateFor).length, 5);
+  assert.equal(fresh.filter(day => !day.alternateFor && !app.isCardioDay(day)).length, 5);
+  assert.equal(fresh.length, 8);
 
   // Untouched legacy combo in saved routine gets cleaned up automatically
   const withUntouched = [...clone(fresh), app.buildOneTimeSundayComboDay(fresh)];

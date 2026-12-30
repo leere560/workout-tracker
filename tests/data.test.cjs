@@ -166,7 +166,7 @@ test('v49 upgrade refreshes untouched targets, preserves edited Saturday and hom
     for (const session of drafts) storage.set(app.getSessionKey(session.dayId),JSON.stringify(session));
     const history = storage.get('history');
     app.routine = app.loadRoutine();
-    assert.equal(storage.get('routineRev'), '27');
+    assert.equal(storage.get('routineRev'), app.CURRENT_ROUTINE_REV);
     assert.equal(storage.get('history'), history);
     assert.equal(storage.get('gym_saved_draft_old'),JSON.stringify(home));
     assert.deepEqual(clone(app.routine[5].exercises), old[3].exercises);

@@ -1,0 +1,404 @@
+/* Off-day cardio view & Jog-to-Walk interval timer sheet */
+.cardio-mode-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 14px;
+  background: #22262a;
+  border-radius: 15px;
+}
+.cardio-mode-switch button {
+  flex: 1;
+  min-block-size: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 10px;
+}
+.cardio-mode-switch button[aria-pressed="true"] {
+  background: #40454b;
+  color: var(--text-primary);
+}
+.cardio-running-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  background: #252e1d;
+  border: 1px solid #465631;
+  border-radius: 16px;
+}
+.cardio-running-banner strong {
+  display: block;
+  color: var(--lime);
+  font-size: 15px;
+}
+.cardio-running-banner span {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.cardio-running-banner .cardio-open-sheet-btn {
+  flex: none;
+  min-block-size: 44px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.cardio-sequence .sequence-marks {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.cardio-sequence .sequence-marks span {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 7px 1px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.cardio-step-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+}
+.cardio-step-panel.warming {
+  border-color: rgba(255, 208, 136, 0.35);
+}
+.cardio-step-panel.cardio-step-walk {
+  border-color: rgba(198, 179, 255, 0.4);
+}
+.cardio-step-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cardio-step-meta strong {
+  font-size: 18px;
+  color: var(--text-primary);
+}
+.cardio-step-meta span {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.cardio-start-btn {
+  width: 100%;
+  min-block-size: 57px;
+  font-size: 18px;
+}
+.cardio-warmup-btn,
+.cardio-warmup-btn:hover {
+  background: var(--accent-amber);
+  color: #30220d;
+}
+.cardio-walk-btn,
+.cardio-walk-btn:hover {
+  background: var(--accent-purple);
+  color: #191229;
+}
+.cardio-step-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.cardio-step-secondary .secondary-btn {
+  flex: 1 1 140px;
+  min-block-size: 44px;
+}
+.cardio-text-btn {
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  min-block-size: 44px;
+  padding: 6px 10px;
+}
+.cardio-text-btn:hover {
+  color: var(--lime);
+}
+.cardio-stage-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0 6px;
+}
+.cardio-stage-row label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cardio-stage-select {
+  width: 100%;
+  min-block-size: 46px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 500;
+}
+.cardio-stage-select:disabled {
+  opacity: 0.65;
+}
+.cardio-stage-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.cardio-interval-rows {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cardio-interval-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+}
+.cardio-interval-row.completed {
+  border-color: #465631;
+}
+.cardio-interval-row.skipped strong {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.cardio-interval-row strong {
+  display: block;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.cardio-interval-row small {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.cardio-interval-row button {
+  flex: none;
+  width: auto;
+  min-block-size: 44px;
+  min-inline-size: 68px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.cardio-coach-note {
+  margin: 14px 0 4px;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.cardio-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cardio-brisk-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cardio-brisk-stepper > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cardio-brisk-stepper .stepper-wrap {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  border-radius: 15px;
+  background: var(--bg-card);
+  border: 1px solid #454a50;
+}
+.cardio-brisk-stepper .stepper-wrap button {
+  background: transparent;
+  color: #c5c9d0;
+  border: 0;
+  min-inline-size: 56px;
+  height: 100%;
+  font-size: 24px;
+}
+.cardio-brisk-val {
+  flex: 1;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.cardio-complete-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 16px;
+  background: #242e1e;
+  border: 1px solid #465631;
+  border-radius: 18px;
+  text-align: center;
+}
+.cardio-complete-callout strong {
+  font-size: 18px;
+  color: var(--lime);
+}
+.cardio-complete-callout p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.cardio-complete-callout button {
+  width: 100%;
+}
+.cardio-plan-table-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.cardio-plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.cardio-plan-table caption {
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.cardio-plan-table th,
+.cardio-plan-table td {
+  text-align: left;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.cardio-plan-table thead th {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.cardio-plan-table tr.current-stage th,
+.cardio-plan-table tr.current-stage td {
+  color: var(--lime);
+  font-weight: 700;
+  background: rgba(209, 250, 114, 0.08);
+}
+
+/* Cardio timer ring theme overrides inside #restView */
+.cardio-sheet.cardio-ring-jog .rest-ring {
+  background: conic-gradient(var(--lime) var(--left), #303438 0);
+}
+.cardio-sheet.cardio-ring-jog .rest-next small {
+  color: var(--lime);
+}
+.cardio-sheet.cardio-ring-warmup .rest-ring {
+  background: conic-gradient(var(--accent-amber) var(--left), #303438 0);
+}
+.cardio-sheet.cardio-ring-warmup .rest-next small {
+  color: var(--accent-amber);
+}
+.cardio-sheet.cardio-ring-walk .rest-ring {
+  background: conic-gradient(var(--accent-purple) var(--left), #303438 0);
+}
+.cardio-sheet .cardio-sheet-min-btn {
+  width: 100%;
+  min-block-size: 48px;
+}
+.cardio-sheet-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cardio-ready-badge {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: 6px auto 0;
+  border-radius: 50%;
+  background: #242e1e;
+  border: 2px solid var(--lime);
+  color: var(--lime);
+  font-size: 32px;
+  font-weight: 700;
+}
+.cardio-ready-next {
+  text-align: center;
+  line-height: 1.45;
+}
+.cardio-ready-next small {
+  color: var(--lime);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.cardio-ready-next h3 {
+  font-size: 24px;
+  margin: 4px 0;
+  color: var(--text-primary);
+}
+.cardio-ready-next p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+.cardio-sheet-ready .primary-btn,
+.cardio-sheet-ready .secondary-btn {
+  width: 100%;
+}
+.rd-cardio-panel .insight-meta {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.rd-cardio-panel p {
+  margin: 8px 0 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.rd-shell .rd-days button.rd-day-cardio {
+  flex: 1 1 45%;
+}
+.rd-shell .rd-days button.rd-day-onetime {
+  flex-basis: 100%;
+}
+.cardio-history-meta {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 6px 0;
+}
+.cardio-history-summary {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.cardio-history-summary strong {
+  color: var(--lime);
+}
+
+@media (forced-colors: active) {
+  .cardio-mode-switch button[aria-pressed="true"],
+  .cardio-start-btn {
+    outline: 2px solid Highlight;
+  }
+}

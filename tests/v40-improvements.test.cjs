@@ -356,27 +356,28 @@ test('showToast renders untrusted strings strictly with textContent and never in
   assert.equal(toastEl.innerHTML, '');
 });
 
-test('resetRoutine handles a day beyond the scheduled and home workouts and rolls back cleanly on storage quota errors', () => {
+test('resetRoutine handles a day beyond the scheduled, cardio, and home workouts and rolls back cleanly on storage quota errors', () => {
   const { app, values, failOnce } = createHarness();
-  app.activeDayIndex = app.routine.length;
   app.routine.push({
     id: 'onetime_test',
     title: 'Extra',
     oneTime: true,
     exercises: [{ id: 'ot_ex', name: 'Custom Curl', muscle: 'Biceps', sets: 2, targetReps: '8–12', restSeconds: 120, increment: 5 }]
   });
-  app.session = app.initNewSession(app.activeDayIndex);
+  const extraIndex = app.routine.length - 1;
+  app.activeDayIndex = extraIndex;
+  app.session = app.initNewSession(extraIndex);
   app.session.logs.ot_ex[0].weight = 35;
   app.session.logs.ot_ex[0].completed = true;
 
   // Fail transaction -> memory and routine unchanged
   failOnce(app.storageKeys.routineRev);
   assert.equal(app.resetRoutine({ skipConfirm: true }), false);
-  assert.equal(app.routine.length, 7);
+  assert.equal(app.routine.length, 9);
 
-  // Succeed -> activeDayIndex clamps to default bounds and draft retained
+  // Succeed -> activeDayIndex lands on last regular lifting day and draft retained
   assert.equal(app.resetRoutine({ skipConfirm: true }), true);
-  assert.equal(app.routine.length, 6);
+  assert.equal(app.routine.length, 8);
   assert.equal(app.activeDayIndex, 4);
   assert.ok(app.getSavedDrafts().some(d => d.session.dayId === 'onetime_test'));
   assert.equal(values.get(app.storageKeys.routineRev), app.CURRENT_ROUTINE_REV);

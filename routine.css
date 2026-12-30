@@ -70,7 +70,7 @@
   background: var(--accent-blue);
   color: #161e0b;
 }
-.rd-shell .rd-days button:nth-child(n+6) { flex-basis: 100%; }
+.rd-shell .rd-days button.rd-day-onetime { flex-basis: 100%; }
 .rd-shell .rd-title { margin: 8px 0 0; }
 .rd-shell .rd-title h3 { font-size: 1.45rem; letter-spacing: -.025em; }
 .rd-shell #editDayBtn { white-space: nowrap; }

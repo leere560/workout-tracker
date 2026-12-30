@@ -13,6 +13,7 @@ const APP_SCRIPTS = [
   'src/view-routine.js',
   'src/focus.js',
   'src/warmups.js',
+  'src/cardio.js',
   'app.js',
 ];
 

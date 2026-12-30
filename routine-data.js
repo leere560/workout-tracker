@@ -1254,6 +1254,64 @@ function applyWeekendProgram(routine) {
 const DEFAULT_ROUTINE = JSON.parse(JSON.stringify(V49_ROUTINE));
 applyWeekendProgram(DEFAULT_ROUTINE);
 
+const CARDIO_PROGRAM_STAGES = [
+  { stage: 1, weeks: 'Weeks 1–2', jogSeconds: 30, walkSeconds: 120, reps: 8, warmupSeconds: 300, cooldownSeconds: 300, totalMinutes: 30 },
+  { stage: 2, weeks: 'Weeks 3–4', jogSeconds: 45, walkSeconds: 105, reps: 8, warmupSeconds: 300, cooldownSeconds: 300, totalMinutes: 30 },
+  { stage: 3, weeks: 'Weeks 5–6', jogSeconds: 60, walkSeconds: 90, reps: 8, warmupSeconds: 300, cooldownSeconds: 300, totalMinutes: 30 },
+  { stage: 4, weeks: 'Weeks 7–8', jogSeconds: 90, walkSeconds: 90, reps: 7, warmupSeconds: 300, cooldownSeconds: 300, totalMinutes: 31 },
+  { stage: 5, weeks: 'Weeks 9–10', jogSeconds: 120, walkSeconds: 90, reps: 6, warmupSeconds: 300, cooldownSeconds: 300, totalMinutes: 31 },
+  { stage: 6, weeks: 'Weeks 11–12', jogSeconds: 180, walkSeconds: 90, reps: 5, warmupSeconds: 300, cooldownSeconds: 300, totalMinutes: 32.5 }
+];
+
+const CARDIO_OFF_DAYS = [
+  {
+    id: 'tue___cardio',
+    title: 'Tue - Cardio (Jog/Walk)',
+    tag: 'Cardio',
+    type: 'cardio',
+    cardioPlan: 'c25k-12w',
+    cardioPlanVersion: 1,
+    defaultStage: 1,
+    briskWalkMinutes: 30,
+    notes: 'Easy conversational jog intervals, not all-out sprints. If your legs are sore from Monday Lower B, switch to Brisk Walk.',
+    exercises: []
+  },
+  {
+    id: 'thu___cardio',
+    title: 'Thu - Cardio (Jog/Walk)',
+    tag: 'Cardio',
+    type: 'cardio',
+    cardioPlan: 'c25k-12w',
+    cardioPlanVersion: 1,
+    defaultStage: 1,
+    briskWalkMinutes: 30,
+    notes: 'Easy conversational jog intervals to build conditioning while keeping your legs fresh for Friday Lower A. Switch to Brisk Walk anytime if needed.',
+    exercises: []
+  }
+];
+
+function addCardioOffDays(routine) {
+  if (!Array.isArray(routine)) return routine;
+  const standardLiftingIds = new Set(['wed___upper_a', 'fri___lower_a', 'sat___upper_b', 'sun___arms', 'sun___db_arms', 'mon__lower_b']);
+  if (!routine.some(day => standardLiftingIds.has(day?.id))) return routine;
+  CARDIO_OFF_DAYS.forEach(template => {
+    const existing = routine.find(day => day?.id === template.id);
+    if (existing) {
+      existing.type ||= 'cardio';
+      existing.cardioPlan ||= template.cardioPlan;
+      existing.cardioPlanVersion = 1;
+      existing.defaultStage ||= template.defaultStage;
+      existing.briskWalkMinutes ||= template.briskWalkMinutes;
+      existing.exercises ||= [];
+    } else {
+      routine.push(JSON.parse(JSON.stringify(template)));
+    }
+  });
+  return routine;
+}
+
+addCardioOffDays(DEFAULT_ROUTINE);
+
 if (typeof module !== "undefined") {
-  module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION };
+  module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION, CARDIO_PROGRAM_STAGES, CARDIO_OFF_DAYS };
 }

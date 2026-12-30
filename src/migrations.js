@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '27',
+  CURRENT_ROUTINE_REV: '28',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -41,7 +41,15 @@
     const writes = new Map([...legacyWrites, ...defaults.writes]);
     this.prepareFridayHipWork(defaults.routine, this.storageOverlay(writes, storage), writes, options);
     if (!options.fastStartup && typeof applyWeekendProgram === 'function') applyWeekendProgram(defaults.routine);
+    this.prepareCardioOffDays(defaults.routine, options);
     return { routine: defaults.routine, writes };
+  },
+
+  prepareCardioOffDays(routine, options = {}) {
+    if (typeof addCardioOffDays !== 'function') return;
+    if (options.fastStartup && routine.some(day => day.cardioPlanVersion === 1)) return;
+    if (options.upgradeCardio === false) return;
+    addCardioOffDays(routine);
   },
 
   // Only an untouched v49 workout should acquire additional sets. Active, edited,

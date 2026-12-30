@@ -349,6 +349,29 @@
     const date = this.progressDate(workout.date, true);
     const id = this.escapeHtml(workout.id);
     const duration = workout.durationLabel || (Number.isFinite(workout.durationMins) ? `${workout.durationMins} min` : 'Duration unavailable');
+    if (workout.type === 'cardio' || workout.cardio) {
+      const c = workout.cardio || {};
+      const isBrisk = c.mode === 'brisk-walk';
+      const metaSummary = isBrisk
+        ? `Brisk Walk · ${c.briskWalkMinutes || workout.durationMins || 30} min`
+        : `${Number(c.completedReps) || 0}/${Number(c.targetReps) || 0} reps · ${this.escapeHtml(c.weeks || 'Jog/Walk')} · ${this.escapeHtml(duration)}`;
+      const jogText = this.formatCardioClock ? this.formatCardioClock(c.totalJogSeconds || 0) : `${c.totalJogSeconds || 0}s`;
+      const walkText = this.formatCardioClock ? this.formatCardioClock(c.totalWalkSeconds || 0) : `${c.totalWalkSeconds || 0}s`;
+      const detailsHtml = isBrisk
+        ? `<p class="cardio-history-meta">Brisk walk substitute (sore legs) · ${Number(c.briskWalkMinutes) || 30} min</p>`
+        : `<p class="cardio-history-meta"><strong>${this.escapeHtml(c.weeks || 'Jog/Walk')}</strong> · ${Number(c.completedReps) || 0} of ${Number(c.targetReps) || 0} reps completed</p>
+           <p class="cardio-history-meta">Jog time: ${this.escapeHtml(jogText)} · Walk time: ${this.escapeHtml(walkText)}${c.warmupDone ? ' · Warm-up ✓' : ''}${c.cooldownDone ? ' · Cooldown ✓' : ''}</p>`;
+      return `<article class="history-item insight-history">
+        <details class="history-details">
+          <summary>
+            <span class="insight-history-heading"><strong>${title}</strong><time datetime="${this.escapeHtml(workout.date)}">${date}</time></span>
+            <span class="insight-meta">${metaSummary}</span>
+          </summary>
+          ${detailsHtml}
+          <div class="insight-actions">${workout.sessionSnapshot ? `<button type="button" class="secondary-btn history-reopen-btn" data-wid="${id}" aria-label="Reopen ${title}, ${date}">Reopen session</button>` : ''}<button type="button" class="history-delete-btn" data-wid="${id}" aria-label="Delete ${title}, ${date}">Delete</button></div>
+        </details>
+      </article>`;
+    }
     const skipped = this.getWorkingSetCounts(workout.sessionSnapshot || null).skipped;
     return `<article class="history-item insight-history">
       <details class="history-details">
@@ -384,7 +407,9 @@
     const items = history.filter(w => (!this.historyRecordsOnly || records.has(w.id)) &&
       (!this.historyDay || this.historyDay === w.dayTitle) &&
       (!this.historyDate || this.getLocalDateKey(w.date) === this.historyDate) &&
-      (!query || [w.dayTitle, this.progressDate(w.date, true), ...Object.keys(w.exercises || {}).flatMap(name =>
+      (!query || [w.dayTitle, this.progressDate(w.date, true),
+        ...(w.cardio ? ['cardio', 'jog', 'walk', w.cardio.mode === 'brisk-walk' ? 'brisk walk' : 'intervals', w.cardio.weeks] : []),
+        ...Object.keys(w.exercises || {}).flatMap(name =>
         [name, this.getCanonicalExerciseName(name)])].some(s => String(s || '').toLowerCase().includes(query))));
     if (!items.length) return `<p role="status" class="insight-empty">${history.length ?
       'No matching workouts. Try a different day or lift.' : 'Finish a workout to see it here.'}</p>`;
@@ -422,8 +447,14 @@
   renderProgressHistory(sorted, totalsOpen, calendarOpen, records) {
     const days = [...new Set(sorted.map(h => h.dayTitle).filter(Boolean))];
     if (!days.includes(this.historyDay)) this.historyDay = '';
-    const recent = sorted.slice(0, 7).reverse();
+    const liftingSorted = sorted.filter(w => w.type !== 'cardio' && !w.cardio);
+    const cardioSorted = sorted.filter(w => w.type === 'cardio' || Boolean(w.cardio));
+    const recent = liftingSorted.slice(0, 7).reverse();
     const maxVolume = Math.max(1, ...recent.map(w => w.totalVolume || 0));
+    const cardioStage = this.getCardioStage?.(this.cardioSettings?.currentStage || 1);
+    const cardioNote = cardioSorted.length && cardioStage
+      ? `<div class="cardio-history-summary"><strong>Cardio:</strong> ${cardioSorted.length} session${cardioSorted.length === 1 ? '' : 's'} logged · Active stage: ${this.escapeHtml(cardioStage.weeks)} (${this.cardioSettings?.sessionsAtStage || 0}/4 sessions)</div>`
+      : '';
     return `<div class="history-filters">
         <input type="search" aria-label="Search workouts" id="historyQuery" placeholder="Search workouts or lifts" value="${this.escapeHtml(this.historyQuery || '')}">
         <select aria-label="Filter by workout day" id="historyDay"><option value="">All workout days</option>
@@ -434,9 +465,10 @@
           <div class="history-calendar">${this.renderHistoryCalendar(sorted)}</div>
         </details><button type="button" id="historyClear" class="history-clear">Clear filters</button></div>
       </div>
+      ${cardioNote}
       <div id="historyResults">${this.renderHistoryResults(sorted, records)}</div>
       <details id="volumeTotalsDetails" class="insight-panel insight-details" ${totalsOpen ? 'open' : ''}><summary>Workout totals & volume trend</summary>
-        <p>${sorted.length} saved workouts · ${sorted.reduce((sum, h) => sum + (h.totalVolume || 0), 0).toLocaleString()} lb recorded total volume</p>
+        <p>${liftingSorted.length} lifting workouts${cardioSorted.length ? ` · ${cardioSorted.length} cardio sessions` : ''} · ${liftingSorted.reduce((sum, h) => sum + (h.totalVolume || 0), 0).toLocaleString()} lb recorded total volume</p>
         <p class="insight-meta">Volume varies with exercise selection and set count. Compare the same lift for a clearer view of progress.</p>
         ${recent.length ? `<div class="volume-chart-container"><h3>Last ${recent.length} workouts</h3><div class="chart-bars">${recent.map(workout => `<div class="chart-bar-wrap"><div class="chart-bar" style="height:${Math.max(2, Math.round((workout.totalVolume || 0) / maxVolume * 100))}%"><span class="chart-bar-val">${Math.round(workout.totalVolume || 0).toLocaleString()}</span></div><span class="chart-bar-label">${this.progressDate(workout.date)}</span></div>`).join('')}</div></div>` : '<p class="insight-empty">Finish a workout to see volume history.</p>'}
       </details>`;
@@ -517,7 +549,8 @@
     ])];
     if (this.selectedProgressExercise) this.selectedProgressExercise = canonicalize(this.selectedProgressExercise);
     if (!this.selectedProgressExercise || !names.includes(this.selectedProgressExercise)) {
-      const latestFirst = Object.keys(sortedHistory[0]?.exercises || {})[0];
+      const latestLift = sortedHistory.find(h => Object.keys(h.exercises || {}).length > 0);
+      const latestFirst = Object.keys(latestLift?.exercises || {})[0];
       this.selectedProgressExercise = (latestFirst && canonicalize(latestFirst)) || names[0] || null;
     }
     const exHistory = this.selectedProgressExercise ? this.getExerciseHistoryOverTime(this.selectedProgressExercise) : [];
