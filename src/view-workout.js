@@ -6,25 +6,9 @@
     const hasOneTimeToday = this.routine.some(d => d.oneTime && d.title.startsWith(todayName));
     const titles = this.routine.map(day => this.escapeHtml(day.title) +
       (day.alternateFor ? ' · Home option' : day.title.startsWith(todayName) && (!hasOneTimeToday || day.oneTime) ? ' · Today' : ''));
-    const hasCardio = this.routine.some(day => this.isCardioDay?.(day));
-    let optionsHtml = '';
-    if (hasCardio) {
-      const lifting = [], cardio = [], oneTime = [];
-      titles.forEach((title, idx) => {
-        const day = this.routine[idx];
-        const option = `<option value="${idx}" ${idx === this.activeDayIndex ? 'selected' : ''}>${title}</option>`;
-        if (day.oneTime) oneTime.push(option);
-        else if (this.isCardioDay?.(day)) cardio.push(option);
-        else lifting.push(option);
-      });
-      if (lifting.length) optionsHtml += `<optgroup label="Lifting">${lifting.join('')}</optgroup>`;
-      if (cardio.length) optionsHtml += `<optgroup label="Off-Day Cardio">${cardio.join('')}</optgroup>`;
-      if (oneTime.length) optionsHtml += `<optgroup label="One-Time">${oneTime.join('')}</optgroup>`;
-    } else {
-      optionsHtml = titles.map((title, idx) => `<option value="${idx}" ${idx === this.activeDayIndex ? 'selected' : ''}>${title}</option>`).join('');
-    }
     this.daySelectorEl.innerHTML = `<span class="day-picker-title" aria-hidden="true">${titles[this.activeDayIndex] || ''}</span>
-      <select id="workoutDayPicker" class="day-picker" aria-label="Workout day">${optionsHtml}</select>`;
+      <select id="workoutDayPicker" class="day-picker" aria-label="Workout day">${titles.map((title, idx) =>
+        `<option value="${idx}" ${idx === this.activeDayIndex ? 'selected' : ''}>${title}</option>`).join('')}</select>`;
     document.getElementById('workoutDayPicker')?.addEventListener('change', e => {
       this.saveCurrentSession();
       this.activeDayIndex = Number(e.target.value);
@@ -33,7 +17,6 @@
       this.pendingRir = null;
       this.editingCompletedSet = null;
       this.editingCompletedWarmup = null;
-      this.cardioReadyState = null;
       this.session = this.loadSession();
       this.daySelectorEl.querySelector('.day-picker-title').textContent = e.target.selectedOptions[0].text;
       this.renderWorkout();
@@ -90,10 +73,6 @@
   renderWorkout() {
     const day = this.routine[this.activeDayIndex];
     if (!day) return;
-    if (this.isCardioDay?.(day)) {
-      this.renderCardioWorkout?.();
-      return;
-    }
     this.prepareAutomaticWarmups?.();
     const orderedExercises = this.getOrderedExercises();
     const core = orderedExercises.filter(ex => !ex.isOptional);
@@ -620,7 +599,7 @@
     }
     const target = this.exerciseListEl.querySelector?.('.review-finish-btn, .focus-card-eyebrow');
     target?.focus?.({ preventScroll: true });
-    window.scrollTo?.({ top: 0, behavior: automatic ? 'instant' : 'auto' });
+    window.scrollTo({ top: 0, behavior: automatic ? 'instant' : 'auto' });
   },
 
   openSwapModal(exId, exName) {
@@ -894,10 +873,6 @@
   },
 
   showWorkoutSummary() {
-    if (this.isCardioDay?.() || this.isCardioSession?.()) {
-      this.showCardioWorkoutSummary?.();
-      return;
-    }
     const { completed, skipped, remaining } = this.getWorkingSetCounts();
     if (!completed) { this.showToast('Complete at least one set before finishing.'); return; }
     const sessionId = this.session.id;
@@ -913,9 +888,6 @@
   },
 
   finishSession(expectedId = this.session?.id) {
-    if (this.isCardioDay?.() || this.isCardioSession?.()) {
-      return this.finishCardioSession?.(expectedId);
-    }
     if (!this.session || expectedId !== this.session.id || this.history.some(w => w.sessionId === expectedId)) return false;
     const invalid = [...Object.values(this.session.logs || {}), ...Object.values(this.session.warmups || {})].flat().find(set => set.completed && this.getSetValidationError(set));
     if (invalid) { this.showToast(this.getSetValidationError(invalid)); return false; }
@@ -1134,23 +1106,12 @@
     }
     const targetDay = nextRoutine[dayIndex];
     const snapshot = JSON.parse(JSON.stringify(record.sessionSnapshot));
-    const isCardio = Boolean(record.type === 'cardio' || record.cardio || this.isCardioDay?.(targetDay));
-    if (isCardio) {
-      this.normalizeCardioSession?.(snapshot, targetDay);
-    } else {
-      this.reconcileMondaySession(snapshot, targetDay, { preserve: true, recordedExercises: record.exercises });
-      targetDay.exercises.forEach(exercise =>
-        this.reconcileSessionEquipmentIdentity(snapshot, exercise, exercise, record.exercises));
-    }
+    this.reconcileMondaySession(snapshot, targetDay, { preserve: true, recordedExercises: record.exercises });
+    targetDay.exercises.forEach(exercise =>
+      this.reconcileSessionEquipmentIdentity(snapshot, exercise, exercise, record.exercises));
     snapshot.lastInteractionAt = new Date().toISOString();
     const history = this.history.filter(workout => workout.id !== recordId);
     const weights = this.buildLastWeightsFromHistory(history);
-    const prevCardioSettings = this.cardioSettings ? { ...this.cardioSettings } : null;
-    let nextCardioSettings = prevCardioSettings;
-    if (isCardio && record.cardio?.mode === 'intervals' && record.cardio.completedReps >= record.cardio.targetReps &&
-        prevCardioSettings && record.cardio.stage === prevCardioSettings.currentStage && prevCardioSettings.sessionsAtStage > 0) {
-      nextCardioSettings = { ...prevCardioSettings, sessionsAtStage: prevCardioSettings.sessionsAtStage - 1 };
-    }
     try {
       const writes = new Map([
         [this.storageKeys.history, JSON.stringify(history)],
@@ -1158,9 +1119,6 @@
         [this.getSessionKey(snapshot.dayId), JSON.stringify(snapshot)],
         ['gym_last_active_day_v1', snapshot.dayId]
       ]);
-      if (nextCardioSettings && nextCardioSettings !== prevCardioSettings) {
-        writes.set(this.storageKeys.cardioSettings || 'gym_cardio_settings_v1', JSON.stringify(nextCardioSettings));
-      }
       if (this.session.dayId !== snapshot.dayId) writes.set(this.getSessionKey(this.session.dayId), JSON.stringify(this.session));
       if (restoredOneTimeDay) {
         writes.set(this.storageKeys.routine, JSON.stringify(nextRoutine));
@@ -1170,17 +1128,15 @@
     } catch (_) { this.showToast('Could not reopen this workout. The saved workout is still in history.'); return false; }
     this.stopTimer();
     if (restoredOneTimeDay) this.routine = nextRoutine;
-    if (nextCardioSettings) this.cardioSettings = nextCardioSettings;
     this.activeDayIndex = dayIndex;
     this.selectionLocalDate = this.getLocalDateKey(new Date());
-    this.session = isCardio ? snapshot : this.normalizeSessionFlow(snapshot);
+    this.session = this.normalizeSessionFlow(snapshot);
     this.history = history;
     this.lastWeights = weights;
     this.pendingRir = null;
     this.editingCompletedSet = null;
     this.editingCompletedWarmup = null;
     this.focusedExerciseId = null;
-    this.cardioReadyState = null;
     this.closeModal(this.summaryModalEl);
     this.activeView = 'workout';
     document.querySelector('[data-view="workout"]')?.click();

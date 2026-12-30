@@ -152,11 +152,7 @@
 
   showRestView() {
     const view = document.getElementById('restView');
-    if (!view) return;
-    if ((this.timer?.active && this.timer.cardio) || (!this.timer?.active && this.cardioReadyState)) {
-      if (this.renderCardioTimerSheet?.(view)) return;
-    }
-    if (!this.timer?.active) return;
+    if (!view || !this.timer.active) return;
     const source = this.timer.source;
     const local = this.timer.sessionId === this.session.id && source?.type === 'working';
     const last = local && this.session.logs[source.exId]?.[source.setIdx];
@@ -211,23 +207,12 @@
     const ring = view.querySelector('.rest-ring');
     if (!ring) return;
     const clock = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-    const pct = this.timer.totalDuration ? (this.timer.remaining / this.timer.totalDuration * 100) : 0;
-    ring.style.setProperty('--left', Math.max(0, Math.min(100, pct)) + '%');
+    ring.style.setProperty('--left', (this.timer.remaining / this.timer.totalDuration * 100) + '%');
     ring.querySelector('strong').textContent = clock(this.timer.remaining);
     ring.querySelector('small').textContent = 'of ' + clock(this.timer.totalDuration);
-    if (this.timer.cardio) {
-      const pauseBtn = view.querySelector('#cardioPauseBtn');
-      if (pauseBtn) pauseBtn.textContent = this.timer.cardio.paused ? 'Resume' : 'Pause';
-      const status = view.querySelector('#cardioTimerStatus');
-      if (status && this.timer.cardio.paused) status.textContent = 'Paused — tap Resume when ready';
-      return;
-    }
-    const status = view.querySelector('.rest-status');
-    if (status) status.textContent = this.getMinimumRestLabel();
-    const endRest = view.querySelector('#endRest');
-    if (endRest) endRest.disabled = Boolean(document.getElementById('timerSkipBtn')?.disabled);
-    const minus = view.querySelector('[data-delta="-30"]');
-    if (minus) minus.disabled = Boolean(document.getElementById('timerMinus30Btn')?.disabled);
+    view.querySelector('.rest-status').textContent = this.getMinimumRestLabel();
+    view.querySelector('#endRest').disabled = document.getElementById('timerSkipBtn').disabled;
+    view.querySelector('[data-delta="-30"]').disabled = document.getElementById('timerMinus30Btn').disabled;
   },
 
   sessionHighlights(record) {

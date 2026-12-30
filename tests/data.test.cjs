@@ -166,7 +166,7 @@ test('v49 upgrade refreshes untouched targets, preserves edited Saturday and hom
     for (const session of drafts) storage.set(app.getSessionKey(session.dayId),JSON.stringify(session));
     const history = storage.get('history');
     app.routine = app.loadRoutine();
-    assert.equal(storage.get('routineRev'), app.CURRENT_ROUTINE_REV);
+    assert.equal(storage.get('routineRev'), '27');
     assert.equal(storage.get('history'), history);
     assert.equal(storage.get('gym_saved_draft_old'),JSON.stringify(home));
     assert.deepEqual(clone(app.routine[5].exercises), old[3].exercises);
@@ -208,4 +208,28 @@ test('restoring a v49 program keeps the home draft separate from gym loads and r
   const roundTrip=app.prepareBackupImport(clone(app.createBackupData()),{restoreSettings:true});
   assert.equal(roundTrip.nextState.routine.filter(day=>day.alternateFor).length,1);
   assert.equal(app.routineWeek(roundTrip.nextState.routine).sets,104);
+});
+
+test('v52 cleanly strips v51 off-day cardio slots and untouched cardio drafts while preserving lifting data', () => {
+  const { app, storage } = setup();
+  const v51Routine = [
+    ...clone(app.routine),
+    { id: 'tue___cardio', title: 'Tue - Cardio (Jog/Walk)', kind: 'cardio', exercises: [] },
+    { id: 'thu___cardio', title: 'Thu - Cardio (Jog/Walk)', kind: 'cardio', exercises: [] }
+  ];
+  const wedDraft = app.initNewSession(0);
+  wedDraft.logs[app.routine[0].exercises[0].id][0].weight = 145;
+  storage.set('routine', JSON.stringify(v51Routine));
+  storage.set('routineRev', '28');
+  storage.set(app.getSessionKey(app.routine[0].id), JSON.stringify(wedDraft));
+  storage.set(app.getSessionKey('tue___cardio'), JSON.stringify({ dayId: 'tue___cardio', kind: 'cardio', cardio: { reps: [{ completed: false }] } }));
+  storage.set('gym_timer_meta_v1', JSON.stringify({ kind: 'cardio', phase: 'jog' }));
+
+  const loaded = app.loadRoutine();
+  assert.equal(loaded.length, 6);
+  assert.ok(!loaded.some(d => d.id === 'tue___cardio' || d.id === 'thu___cardio'));
+  assert.equal(storage.get('routineRev'), '27');
+  assert.equal(storage.has(app.getSessionKey('tue___cardio')), false);
+  assert.equal(storage.has('gym_timer_meta_v1'), false);
+  assert.deepEqual(clone(app.loadSession(0).logs), clone(wedDraft.logs));
 });

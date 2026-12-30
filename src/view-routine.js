@@ -87,12 +87,10 @@
   renderRoutineEditor() {
     const e = value => this.escapeHtml(String(value ?? ''));
     const permanentDays = this.routine.filter(day => !day.oneTime && !day.alternateFor);
-    const liftingDays = permanentDays.filter(day => !this.isCardioDay?.(day));
-    const cardioDays = permanentDays.filter(day => this.isCardioDay?.(day));
-    const exercises = liftingDays.flatMap(day => day.exercises).filter(ex => !ex.isOptional);
+    const exercises = permanentDays.flatMap(day => day.exercises).filter(ex => !ex.isOptional);
     const normalSets = exercises.reduce((sum, ex) => sum + ex.sets, 0);
     const deloadSets = exercises.reduce((sum, ex) => sum + Math.max(2, Math.floor(ex.sets * .67)), 0);
-    const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v51';
+    const buildLabel = typeof APP_BUILD_VERSION !== 'undefined' ? APP_BUILD_VERSION : 'Build v43';
     const reminder = this.getBackupReminderInfo?.() || { shouldRemind: false };
     const selected = this.routine.find(d => d.id === this.routineDayId) || this.routine[this.activeDayIndex] || this.routine[0];
     if (!selected) return;
@@ -101,40 +99,29 @@
       this.showToast('This day changed elsewhere. Reopen Edit day to make new changes.');
     }
     const day = this.routineEdit?.day || selected;
-    const isCardio = Boolean(this.isCardioDay?.(day));
-    const reviewing = Boolean(this.routineEdit?.review), editing = Boolean(this.routineEdit && !reviewing && !isCardio);
-    const groups = isCardio ? [] : this.routineGroups(day);
+    const reviewing = Boolean(this.routineEdit?.review), editing = Boolean(this.routineEdit && !reviewing);
+    const groups = this.routineGroups(day);
     const daySets = day.exercises.reduce((sum, ex) => sum + (ex.isOptional ? 0 : ex.sets), 0);
     const title = String(day.title || day.id).replace(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s*[-–—]\s*/i, '');
     const settings = Boolean(this.routineSettingsOpen);
     const gear = '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h5m5 0h6M4 17h10m5 0h1"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/></svg>';
-    const cardioStage = isCardio ? this.getCardioStage?.(this.cardioSettings?.currentStage || 1) : null;
-    const programSummary = cardioDays.length
-      ? `${liftingDays.length} lifting days · ${cardioDays.length} cardio days · ${normalSets} lifting sets${this.deloadActive ? ' · Deload active' : ''}`
-      : `${permanentDays.length} training days · ${normalSets} planned sets${this.deloadActive ? ' · Deload active' : ''}`;
     this.routineEditorEl.innerHTML = `<div class="insights-page rd-shell">
       <section class="program-overview" aria-label="Your program" ${settings ? 'hidden' : ''}>
         <div class="rd-line"><h2 id="programOverviewHeading">Routine</h2>
         ${this.routineEdit ? '' : `<button type="button" id="routineSettingsBtn" aria-label="Settings & backup" title="Settings & backup">${gear}</button>`}</div>
-        <small>${programSummary}</small>
+        <small>${permanentDays.length} training days · ${normalSets} planned sets${this.deloadActive ? ' · Deload active' : ''}</small>
         ${reminder.shouldRemind && !this.routineEdit ? '<button class="rd-reminder" type="button">Backup reminder · Open settings →</button>' : ''}
-        ${this.routineEdit ? '' : `<div class="rd-days" role="group" aria-label="Training day">${this.routine.map((d, i) => {
-          const shortName = String(d.title || d.id).split(/\s*[-–—]\s*/)[0];
-          const dayCardio = Boolean(this.isCardioDay?.(d));
-          const btnClass = d.oneTime || d.alternateFor ? 'rd-day-onetime' : dayCardio ? 'rd-day-cardio' : '';
-          const btnLabel = d.alternateFor ? 'Home · ' + d.title.replace(/^Sun - /, '') : d.oneTime ? d.title : dayCardio ? `${shortName} · Cardio` : shortName;
-          return `<button type="button" class="${btnClass}" data-day-index="${i}" aria-pressed="${d === selected}" aria-label="${e(d.title)}">${e(btnLabel)}</button>`;
-        }).join('')}</div>`}
+        ${this.routineEdit ? '' : `<div class="rd-days" role="group" aria-label="Training day">${this.routine.map((d, i) => `<button type="button" data-day-index="${i}" aria-pressed="${d === selected}" aria-label="${e(d.title)}">${e(d.alternateFor ? 'Home · ' + d.title.replace(/^Sun - /, '') : d.oneTime ? d.title : String(d.title || d.id).split(/\s*[-–—]\s*/)[0])}</button>`).join('')}</div>`}
         <div class="rd-line rd-title"><h3>${e(title)}</h3>
-          ${!this.routineEdit && !isCardio ? '<button type="button" id="editDayBtn"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 17 3l4 4-13 13-5 1z M14 6l4 4"/></svg> Edit day</button>' : ''}
+          ${!this.routineEdit ? '<button type="button" id="editDayBtn"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 17 3l4 4-13 13-5 1z M14 6l4 4"/></svg> Edit day</button>' : ''}
         </div>
-        <small>${isCardio && cardioStage ? `Off-day cardio · ${e(cardioStage.weeks)} · ~${cardioStage.totalMinutes} min` : `${day.exercises.length} exercises · ${daySets} working sets${day.alternateFor ? ' · Home option, replaces Sunday' : day.oneTime ? ' · One-time' : ''}`}</small>
+        <small>${day.exercises.length} exercises · ${daySets} working sets${day.alternateFor ? ' · Home option, replaces Sunday' : day.oneTime ? ' · One-time' : ''}</small>
         ${reviewing ? this.routineDayPreview(day) : ''}
         ${this.routineEdit ? `<div class="rd-user-actions">
           <button type="button" class="secondary-btn" id="cancelDayBtn">${reviewing ? 'Back to editing' : 'Cancel'}</button>
           <button type="button" class="primary-btn" id="reviewDayBtn" ${this.routineEdit.original === JSON.stringify(day) ? 'disabled' : ''}>${reviewing ? 'Save changes' : 'Review changes'}</button>
         </div>` : ''}
-        ${isCardio ? (this.renderRoutineCardioDay?.(day) || '') : `<ul class="routine-exercise-list">${groups.map((group, index) => this.renderRoutineGroup(day, group, index, groups.length, editing, reviewing)).join('')}</ul>`}
+        <ul class="routine-exercise-list">${groups.map((group, index) => this.renderRoutineGroup(day, group, index, groups.length, editing, reviewing)).join('')}</ul>
         ${editing ? `<button type="button" class="secondary-btn add-routine-ex-btn" data-dayid="${e(day.id)}">+ Add exercise</button>` : ''}
         ${this.routineEdit ? '' : `${day.oneTime ? `<button type="button" class="secondary-btn dismiss-onetime-btn" data-dayid="${e(day.id)}">Dismiss one-time workout</button>` : ''}
           <div class="routine-onetime-create"><button type="button" class="secondary-btn" id="createOneTimeWorkoutBtn">+ Create one-time workout</button></div>
@@ -176,14 +163,6 @@
     this.routineEditorEl.querySelectorAll?.('.rd-warm').forEach(button => button.addEventListener('click', () => {
       this.openWarmupPreferences(button.dataset.exid);
     }));
-    document.getElementById('routineCardioStageSelect')?.addEventListener('change', e => {
-      const stage = Number(e.target.value);
-      if (this.setCardioDefaultStage?.(stage, { resetCount: true })) {
-        const s = this.getCardioStage(stage);
-        this.showToast(`Cardio stage set to ${s.weeks}.`);
-        this.renderRoutineEditor();
-      }
-    });
     document.getElementById('editDayBtn')?.addEventListener('click', () => {
       this.beginRoutineEdit(day);
       navigate('#cancelDayBtn');
@@ -916,7 +895,7 @@
       this.retainSavedDraft(this.session, writes);
     }
     const currentIndex = nextRoutine.findIndex(day => day.id === this.session?.dayId);
-    const nextDayIndex = currentIndex >= 0 ? currentIndex : nextRoutine.findLastIndex(day => !day.alternateFor && !this.isCardioDay?.(day));
+    const nextDayIndex = currentIndex >= 0 ? currentIndex : nextRoutine.findLastIndex(day => !day.alternateFor);
     const staged = Object.assign(Object.create(this), { routine: nextRoutine });
     const nextSession = staged.initNewSession(nextDayIndex);
     writes.set(this.getSessionKey(nextSession.dayId), JSON.stringify(nextSession));

@@ -63,65 +63,56 @@
     }
   },
 
-  triggerTimerNotification(title = 'Rest Completed', body = 'Time for your next set.') {
+  triggerTimerNotification() {
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && typeof document !== 'undefined' && document.hidden) {
       try {
         if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
           navigator.serviceWorker.ready.then(reg => {
-            reg.showNotification(title, {
-              body,
-              icon: './icon-192.png?v=51',
-              badge: './icon-192.png?v=51',
+            reg.showNotification('Rest Completed', {
+              body: 'Time for your next set.',
+              icon: './icon-192.png?v=52',
+              badge: './icon-192.png?v=52',
               vibrate: [250, 100, 250, 100, 400],
               tag: 'rest-timer'
             });
           });
         } else {
-          new Notification(title, {
-            body,
-            icon: './icon-192.png?v=51'
+          new Notification('Rest Completed', {
+            body: 'Time for your next set.',
+            icon: './icon-192.png?v=52'
           });
         }
       } catch (_) {}
     }
   },
 
-  startTimer(seconds, minimumDuration = 120, options = {}) {
+  startTimer(seconds, minimumDuration = 120) {
     const source = this._pendingTimerSource || null;
     this._pendingTimerSource = null;
-    const cardioMeta = this._pendingCardioMeta || null;
-    this._pendingCardioMeta = null;
-    this.stopTimer(false, { keepSheetOpen: Boolean(options.keepSheetOpen) });
+    this.stopTimer(false);
     this.primeAudioContext();
     this.requestWakeLock();
     this.requestNotificationPermission();
 
     seconds = Math.max(minimumDuration, this.parseRestSeconds(seconds));
-    const remaining = options.remainingOverride != null
-      ? Math.max(1, Math.min(seconds, Math.ceil(options.remainingOverride)))
-      : seconds;
-    const now = Date.now();
-    const targetEndTime = now + (remaining * 1000);
-    const startedAt = targetEndTime - (seconds * 1000);
+    const startedAt = Date.now();
+    const targetEndTime = startedAt + (seconds * 1000);
     this.timer.startedAt = startedAt;
     this.timer.minimumDuration = minimumDuration;
     this.timer.totalDuration = seconds;
     this.timer.targetEndTime = targetEndTime;
-    this.timer.remaining = remaining;
+    this.timer.remaining = seconds;
     this.timer.active = true;
     this.timer.source = source;
-    this.timer.cardio = cardioMeta;
     if (source) {
       this.timer.sessionId = this.session?.id;
-      this.restRequested = source.type !== 'manual' && source.type !== 'cardio';
+      this.restRequested = source.type !== 'manual';
     }
 
     localStorage.setItem(this.storageKeys.timerTargetEnd, String(targetEndTime));
     localStorage.setItem(this.storageKeys.timerTotalDuration, String(seconds));
     localStorage.setItem('gym_timer_started_at_v1', String(startedAt));
     localStorage.setItem('gym_timer_minimum_v1', String(minimumDuration));
-    if (cardioMeta) localStorage.setItem('gym_timer_meta_v1', JSON.stringify(cardioMeta));
-    else localStorage.removeItem('gym_timer_meta_v1');
 
     this.updateTimerUI();
     this.timerDockEl?.classList.add('active');
@@ -133,7 +124,7 @@
   },
 
   tickTimer() {
-    if (!this.timer?.active || this.timer.cardio?.paused) return;
+    if (!this.timer?.active) return;
     const remaining = Math.max(0, Math.ceil((this.timer.targetEndTime - Date.now()) / 1000));
     this.timer.remaining = remaining;
     this.updateTimerUI();
@@ -148,11 +139,6 @@
     const savedEnd = Number(localStorage.getItem(this.storageKeys.timerTargetEnd));
     if (savedEnd && savedEnd !== this.timer.targetEndTime) {
       this.syncTimerFromBackground();
-      return;
-    }
-    if (this.timer?.cardio && typeof this.onCardioTimerFinished === 'function') {
-      const elapsedMs = Math.max(0, Date.now() - (this.timer.targetEndTime || Date.now()));
-      this.onCardioTimerFinished({ elapsedMs });
       return;
     }
     this.stopTimer(true);
@@ -170,30 +156,10 @@
     const now = Date.now();
     const remaining = Math.ceil((targetEndTime - now) / 1000);
     if (!Number.isFinite(targetEndTime)) return;
-    let savedMeta = null;
-    try {
-      const rawMeta = localStorage.getItem('gym_timer_meta_v1');
-      if (rawMeta) savedMeta = JSON.parse(rawMeta);
-    } catch (_) {}
-    this.timer.cardio = savedMeta && savedMeta.kind === 'cardio' ? savedMeta : null;
     this.timer.targetEndTime = targetEndTime;
     this.timer.startedAt = Number(localStorage.getItem('gym_timer_started_at_v1')) || targetEndTime - totalDuration * 1000;
     const savedMinimum = localStorage.getItem('gym_timer_minimum_v1');
     this.timer.minimumDuration = savedMinimum === null ? Math.min(120, totalDuration) : Number(savedMinimum);
-
-    if (this.timer.cardio?.paused) {
-      this.timer.totalDuration = totalDuration;
-      this.timer.remaining = Math.max(1, Number(this.timer.cardio.pausedRemaining) || Math.max(1, remaining));
-      this.timer.active = true;
-      if (this.timer.intervalId) {
-        clearInterval(this.timer.intervalId);
-        this.timer.intervalId = null;
-      }
-      this.updateTimerUI();
-      this.timerDockEl?.classList.add('active');
-      document.body?.classList.add('timer-active');
-      return;
-    }
 
     if (remaining > 0) {
       this.timer.totalDuration = totalDuration;
@@ -216,12 +182,7 @@
     const savedEnd = localStorage.getItem(this.storageKeys.timerTargetEnd);
     if (savedEnd) {
       const targetEndTime = parseInt(savedEnd, 10);
-      let savedMeta = null;
-      try {
-        const rawMeta = localStorage.getItem('gym_timer_meta_v1');
-        if (rawMeta) savedMeta = JSON.parse(rawMeta);
-      } catch (_) {}
-      if (targetEndTime > Date.now() || (savedMeta && savedMeta.kind === 'cardio')) {
+      if (targetEndTime > Date.now()) {
         this.syncTimerFromBackground();
       } else {
         this.timer.targetEndTime = targetEndTime;
@@ -230,7 +191,7 @@
     }
   },
 
-  stopTimer(clearStorage = true, options = {}) {
+  stopTimer(clearStorage = true) {
     if (!this.timer) return;
     if (this.timer.intervalId) {
       clearInterval(this.timer.intervalId);
@@ -238,10 +199,9 @@
     }
     this.restRequested = false;
     const rest = typeof document !== 'undefined' && document.getElementById?.('restView');
-    if (rest?.open && !options.keepSheetOpen) rest.close?.();
+    if (rest?.open) rest.close?.();
     this.timer.active = false;
     this.timer.source = null;
-    this.timer.cardio = null;
     if (this.activeView !== 'workout' || !this.wakeLockEnabled) {
       this.releaseWakeLock();
     }
@@ -250,7 +210,6 @@
       localStorage.removeItem(this.storageKeys.timerTotalDuration);
       localStorage.removeItem('gym_timer_started_at_v1');
       localStorage.removeItem('gym_timer_minimum_v1');
-      localStorage.removeItem('gym_timer_meta_v1');
     }
     this.timerDockEl?.classList.remove('active');
     document.body?.classList.remove('timer-active');
@@ -258,16 +217,6 @@
 
   adjustTimer(delta) {
     if (!this.timer?.active) return;
-    if (this.timer.cardio?.paused) {
-      const nextRemaining = Math.max(1, (Number(this.timer.cardio.pausedRemaining) || this.timer.remaining || 1) + delta);
-      this.timer.cardio.pausedRemaining = nextRemaining;
-      this.timer.remaining = nextRemaining;
-      this.timer.totalDuration = Math.max(nextRemaining, (this.timer.totalDuration || nextRemaining) + delta);
-      localStorage.setItem(this.storageKeys.timerTotalDuration, String(this.timer.totalDuration));
-      localStorage.setItem('gym_timer_meta_v1', JSON.stringify(this.timer.cardio));
-      this.updateTimerUI();
-      return;
-    }
     this.timer.targetEndTime = Math.max(
       this.timer.targetEndTime + delta * 1000,
       this.timer.startedAt + this.timer.minimumDuration * 1000,
@@ -282,9 +231,6 @@
   },
 
   skipTimer() {
-    if (this.timer?.active && this.timer.cardio && typeof this.finishCardioPhaseEarly === 'function') {
-      return this.finishCardioPhaseEarly();
-    }
     if (this.timer?.active && Date.now() < this.timer.startedAt + this.timer.minimumDuration * 1000) {
       this.showToast(`Your ${this.formatRest(this.timer.minimumDuration)} minimum rest is still running.`);
       return false;
@@ -294,10 +240,6 @@
   },
 
   getMinimumRestLabel() {
-    if (this.timer?.cardio) {
-      const title = typeof this.getCardioPhaseTitle === 'function' ? this.getCardioPhaseTitle(this.timer.cardio) : 'Cardio';
-      return this.timer.cardio.paused ? `${title} · Paused` : title;
-    }
     const minimum = Number(this.timer.minimumDuration) || 0;
     const remaining = Math.max(0, Math.ceil(((Number(this.timer.startedAt) || 0) + minimum * 1000 - Date.now()) / 1000));
     if (minimum > 0 && remaining > 0) {
@@ -320,23 +262,12 @@
     const minEnd = (Number(this.timer.startedAt) || 0) + (Number(this.timer.minimumDuration) || 0) * 1000;
     const skip = document.getElementById('timerSkipBtn');
     if (skip) {
-      if (this.timer.cardio) {
-        skip.disabled = false;
-        skip.textContent = this.timer.cardio.phase === 'jog' ? 'Start walk' : 'Finish';
-        skip.title = this.timer.cardio.phase === 'jog' ? 'Switch to recovery walk now' : 'Finish current cardio step';
-      } else {
-        skip.disabled = this.timer.active && Date.now() < minEnd;
-        skip.textContent = 'End rest';
-        skip.title = skip.disabled ? `Available after ${this.formatRest(this.timer.minimumDuration)} of rest` : 'Finish rest';
-      }
+      skip.disabled = this.timer.active && Date.now() < minEnd;
+      skip.title = skip.disabled ? `Available after ${this.formatRest(this.timer.minimumDuration)} of rest` : 'Finish rest';
     }
     const minus = document.getElementById('timerMinus30Btn');
     if (minus && minus !== skip) {
-      minus.disabled = this.timer.active && (this.timer.cardio ? this.timer.remaining <= 30 : this.timer.targetEndTime <= minEnd);
-    }
-    const runningBannerClock = document.querySelector?.('.cardio-running-banner span');
-    if (runningBannerClock && this.timer.cardio) {
-      runningBannerClock.textContent = `${this.timer.cardio.paused ? 'Paused' : 'Timer running'} · ${mins}:${secs < 10 ? '0' : ''}${secs}`;
+      minus.disabled = this.timer.active && this.timer.targetEndTime <= minEnd;
     }
     this.updateRestView?.();
   },
@@ -376,9 +307,8 @@
     this.triggerTimerNotification();
   },
 
-  showRestCompleteBanner(customMessage) {
-    const bannerMessage = customMessage || 'Rest finished — time to lift!';
-    this.announceStatus?.(customMessage || 'Rest finished. Time for your next set.', 'assertive');
+  showRestCompleteBanner() {
+    this.announceStatus?.('Rest finished. Time for your next set.', 'assertive');
     if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return;
     const existing = document.querySelector('.timer-complete-toast');
     if (existing) existing.remove();
@@ -395,7 +325,7 @@
     const supportsPopover = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
     if (supportsPopover) banner.setAttribute('popover', 'manual');
     const text = document.createElement('span');
-    text.textContent = bannerMessage;
+    text.textContent = 'Rest finished — time to lift!';
     banner.appendChild(text);
     document.body.appendChild(banner);
     if (supportsPopover) {

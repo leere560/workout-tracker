@@ -1,5 +1,5 @@
 // Core controller & bootstrap for LiftLog Workout Tracker.
-const APP_BUILD_VERSION = 'Build v51';
+const APP_BUILD_VERSION = 'Build v52';
 
 class WorkoutApp {
   constructor() {
@@ -19,8 +19,7 @@ class WorkoutApp {
       timerTotalDuration: 'gym_timer_total_duration_v1',
       wakeLockEnabled: 'gym_wake_lock_enabled',
       routineRev: 'gym_routine_rev',
-      exercisePreferences: 'gym_exercise_preferences_v1',
-      cardioSettings: 'gym_cardio_settings_v1'
+      exercisePreferences: 'gym_exercise_preferences_v1'
     };
 
     this.history = this.loadHistory();
@@ -29,7 +28,6 @@ class WorkoutApp {
     this.equipmentSettings = this.loadEquipmentSettings();
     this.exerciseNotes = this.loadExerciseNotes();
     this.exercisePreferences = this.loadExercisePreferences();
-    this.cardioSettings = this.loadCardioSettings?.() || { currentStage: 1, sessionsAtStage: 0 };
     this.deloadActive = localStorage.getItem(this.storageKeys.deloadActive) === 'true';
     this.deloadStartDate = parseInt(localStorage.getItem(this.storageKeys.deloadStartDate) || '0', 10);
     this.checkDeloadExpiry();
@@ -50,10 +48,8 @@ class WorkoutApp {
       targetEndTime: 0,
       intervalId: null,
       active: false,
-      source: null,
-      cardio: null
+      source: null
     };
-    this.cardioReadyState = null;
 
     this.session = this.loadSession();
     this.selectedProgressExercise = null;
@@ -261,7 +257,6 @@ class WorkoutApp {
     this.pendingRir = null;
     this.editingCompletedSet = null;
     this.editingCompletedWarmup = null;
-    this.cardioReadyState = null;
     this.render();
   }
 
@@ -375,9 +370,6 @@ class WorkoutApp {
 
   initNewSession(dayIndex) {
     const day = this.routine[dayIndex] || this.routine[0];
-    if (this.isCardioDay?.(day) && typeof this.initCardioSession === 'function') {
-      return this.initCardioSession(day);
-    }
     const session = {
       id: `s_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
       dayId: day.id,
@@ -464,7 +456,6 @@ class WorkoutApp {
     this.editingCompletedSet = null;
     this.editingCompletedWarmup = null;
     this.focusedExerciseId = null;
-    this.cardioReadyState = null;
     this.selectionLocalDate = this.getLocalDateKey(new Date());
     this.closeModal(this.summaryModalEl);
     this.renderWorkout();
@@ -500,7 +491,6 @@ class WorkoutApp {
     this.selectionLocalDate = this.getLocalDateKey(new Date());
     this.pendingRir = null; this.editingCompletedSet = null; this.editingCompletedWarmup = null;
     this.focusedExerciseId = null;
-    this.cardioReadyState = null;
     this.closeModal(this.summaryModalEl);
     this.render();
     return true;

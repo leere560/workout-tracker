@@ -33,7 +33,7 @@ test('finish review and Keep training do not archive or reset entries',()=>{
 
 test('finishing advances the picker default, and reopening selects the restored workout today',()=>{
  const {app,complete}=setup();complete();const finishedDay=app.session.dayId;
- assert.equal(app.finishSession(),true);assert.equal(app.activeDayIndex,6);assert.equal(app.session.dayId,app.routine[6].id);assert.equal(app.getResumeDayIndex(),6);
+ assert.equal(app.finishSession(),true);assert.equal(app.activeDayIndex,1);assert.equal(app.session.dayId,app.routine[1].id);assert.equal(app.getResumeDayIndex(),1);
  assert.equal(app.loadSession(0).dayId,finishedDay);assert.equal(app.hasSessionProgress(app.loadSession(0)),false);
  assert.equal(app.reopenWorkout(app.history[0].id),true);assert.equal(app.activeDayIndex,0);assert.equal(app.getResumeDayIndex(),0);assert.ok(app.session.lastInteractionAt);
 });
@@ -63,7 +63,7 @@ test('snapshot-only archived identities cannot revive completed drafts in the ne
  const {app,values,complete,advance}=setup();complete();const old=clone(app.session);
  app.history=[{id:'legacy-snapshot',date:old.updatedAt,dayId:old.dayId,sessionSnapshot:old,exercises:{}}];
  values.set(app.getSessionKey(old.dayId),JSON.stringify(old));advance(7*86400000);
- assert.equal(app.getResumeDayIndex(),6);const fresh=app.loadSession(0);assert.notEqual(fresh.id,old.id);assert.equal(app.hasSessionProgress(fresh),false);
+ assert.equal(app.getResumeDayIndex(),0);const fresh=app.loadSession(0);assert.notEqual(fresh.id,old.id);assert.equal(app.hasSessionProgress(fresh),false);
 });
 
 test('backup restores actual activity without passive import making old workouts active today',()=>{
@@ -130,8 +130,8 @@ test('equipment swap retains completed warmups and restore resets pending equipm
 });
 
 test('confirm saves exactly once, retains draft snapshot and reports actual short duration',()=>{
- const {app,complete}=setup();complete();app.timer.active=true;const id=app.session.id;const exId=app.routine[0].exercises[0].id;
- assert.equal(app.finishSession(id),true);assert.equal(app.history.length,1);assert.equal(app.history[0].durationSeconds,42);assert.equal(app.history[0].durationLabel,'<1 min');assert.equal(app.history[0].sessionSnapshot.id,id);assert.equal(app.timer.active,false);assert.notEqual(app.session.id,id);assert.equal(app.loadSession(0).logs[exId][0].completed,false);
+ const {app,complete,first}=setup();complete();app.timer.active=true;const id=app.session.id;
+ assert.equal(app.finishSession(id),true);assert.equal(app.history.length,1);assert.equal(app.history[0].durationSeconds,42);assert.equal(app.history[0].durationLabel,'<1 min');assert.equal(app.history[0].sessionSnapshot.id,id);assert.equal(app.timer.active,false);assert.notEqual(app.session.id,id);assert.equal(first().completed,false);
  assert.equal(app.finishSession(id),false);assert.equal(app.history.length,1);
 });
 
@@ -156,7 +156,7 @@ test('resume restores today active off-schedule draft while undated legacy draft
  const {app,values}=setup();app.activeDayIndex=1;app.session=app.initNewSession(1);const ex=app.routine[1].exercises[0];app.updateSetWeight(ex.id,0,145);app.saveCurrentSession();
  assert.equal(app.getResumeDayIndex(),1);assert.equal(app.loadSession(1).logs[ex.id][0].weight,145);
  values.set(app.getSessionKey(app.routine[1].id),JSON.stringify({dayId:app.routine[1].id,logs:{[ex.id]:[{weight:145,reps:7,completed:false}]}}));app.history=[{id:'old',exercises:{},date:'2026-10-01'}];
- assert.equal(app.getResumeDayIndex(),6);assert.equal(app.loadSession(1).logs[ex.id][0].weight,145);
+ assert.equal(app.getResumeDayIndex(),0);assert.equal(app.loadSession(1).logs[ex.id][0].weight,145);
 });
 
 test('Start new preserves and backs up a stale draft including blank or invalid pending edits',()=>{
@@ -185,7 +185,7 @@ test('retired one-time Sunday combo is not auto-provisioned, but existing/reopen
  const comboDay = app.buildOneTimeSundayComboDay(app.routine);
  app.routine.push(comboDay);
  const comboIndex = app.routine.findIndex(d => d.id === 'sun__upper_b_arms_combo_onetime');
- assert.equal(comboIndex, 8);
+ assert.equal(comboIndex, 6);
  const combo = app.routine[comboIndex];
  assert.equal(combo.oneTime, true);
  assert.equal(combo.exercises.filter(e => !e.isOptional).length, 7);

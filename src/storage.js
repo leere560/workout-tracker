@@ -33,11 +33,7 @@
     routine ||= JSON.parse(JSON.stringify(DEFAULT_ROUTINE));
     routine = this.normalizeRoutineData(routine);
     const fastStartup = saved !== null && rev === this.CURRENT_ROUTINE_REV;
-    const repair = this.prepareRoutineUpgrade(routine, localStorage, {
-      fastStartup,
-      upgradeDefaults: Number(rev || 0) < 25,
-      upgradeCardio: Number(rev || 0) < 28
-    });
+    const repair = this.prepareRoutineUpgrade(routine, localStorage, { fastStartup, upgradeDefaults: Number(rev || 0) < 25 });
     const serialized = JSON.stringify(repair.routine);
     if (fastStartup && repair.writes.size === 0 && serialized === saved) {
       this.equipmentRepairFailed = false;
@@ -269,15 +265,6 @@
           if (parsed.id && this.history.some(workout => (workout.sessionId || workout.sessionSnapshot?.id) === parsed.id)) return this.initNewSession(dayIndex);
           parsed.dayTitle ||= day.title;
           parsed.swaps ||= {};
-          if (this.isCardioDay?.(day) || this.isCardioSession?.(parsed)) {
-            parsed.id ||= `s_${day.id}_${parsed.startTime || Date.now()}`;
-            this.normalizeCardioSession?.(parsed, day);
-            if (!this.hasCardioSessionProgress?.(parsed)) {
-              const targetStage = this.cardioSettings?.currentStage || day.defaultStage || 1;
-              if (parsed.cardio.stage !== targetStage) return this.initNewSession(dayIndex);
-            }
-            return parsed;
-          }
           this.upgradeUnstartedWeekend(parsed, day);
           // Only a provably untouched session may be recalculated when deload changes.
           const untouched = parsed.initialLogs && !this.hasSessionProgress(parsed);
@@ -370,9 +357,6 @@
     session.id = this.importedSessionId(session);
     const day = routine.find(day => day.id === session.dayId);
     if (!day) return session;
-    if (this.isCardioDay?.(day) || this.isCardioSession?.(session)) {
-      return this.normalizeCardioSession?.(session, day) || session;
-    }
     const sourceDay = sourceRoutine?.find(day => day.id === session.dayId);
     const targets = Object.assign(Object.create(this), state, { routine, session, deloadActive: Boolean(session.deload) });
     if (day.id === 'fri___lower_a') targets.ensureHipMachineRows(session, day);
@@ -413,7 +397,7 @@
 
   backupImportStateSignature() {
     return JSON.stringify([this.session, this.routine, this.history, this.lastWeights, this.machineSettings,
-      this.equipmentSettings, this.exerciseNotes, this.exercisePreferences, this.cardioSettings, this.activeDayIndex]);
+      this.equipmentSettings, this.exerciseNotes, this.exercisePreferences, this.activeDayIndex]);
   },
 
   getDismissedOneTimeIds(storage = localStorage) {
@@ -451,13 +435,8 @@
 
   createBackupData() {
     const savedDrafts = this.getSavedDrafts().map(({ recoveryId, session }) => ({ ...session, recoveryId }));
-    const rawTimerMeta = localStorage.getItem('gym_timer_meta_v1');
-    let timerMeta = null;
-    if (rawTimerMeta) {
-      try { timerMeta = JSON.parse(rawTimerMeta); } catch (_) {}
-    }
     return {
-      version: '3.6',
+      version: '3.5',
       routine: this.routine,
       history: this.history,
       machineSettings: this.machineSettings,
@@ -465,7 +444,6 @@
       exerciseNotes: this.exerciseNotes,
       lastWeights: this.lastWeights,
       exercisePreferences: this.exercisePreferences || {},
-      cardioSettings: this.cardioSettings || { currentStage: 1, sessionsAtStage: 0 },
       wakeLockEnabled: this.wakeLockEnabled,
       routineRev: localStorage.getItem(this.storageKeys.routineRev) || this.CURRENT_ROUTINE_REV,
       sessions: this.getStoredSessions(),
@@ -480,7 +458,6 @@
         minimumRest: localStorage.getItem('gym_timer_minimum_v1'),
         startedAt: localStorage.getItem('gym_timer_started_at_v1')
       },
-      timerMeta,
       exportedAt: new Date().toISOString()
     };
   },
@@ -543,14 +520,6 @@
       sorted.forEach(workout => {
         const dateStr = workout.date ? new Date(workout.date).toISOString().slice(0, 10) : '';
         const deloadStr = workout.deload ? 'Yes' : 'No';
-        if (workout.type === 'cardio' || workout.cardio) {
-          const c = workout.cardio || {};
-          const label = c.mode === 'brisk-walk'
-            ? `Cardio — Brisk Walk (${c.briskWalkMinutes || workout.durationMins || 30} min)`
-            : `Cardio — ${c.weeks || 'Jog/Walk'} (${c.completedReps || 0}/${c.targetReps || 0} reps)`;
-          rows.push([dateStr, workout.dayTitle || 'Cardio', 'No', label, 1, 0, c.completedReps || 1, '']);
-          return;
-        }
         Object.entries(workout.exercises || {}).forEach(([name, entry]) => {
           (entry.sets || []).filter(Boolean).forEach((set, idx) => {
             rows.push([
@@ -596,15 +565,10 @@
         (set.completed === undefined || typeof set.completed === 'boolean') &&
         (set.setNum === undefined || (Number.isInteger(set.setNum) && set.setNum > 0)) &&
         (set.exerciseName === undefined || typeof set.exerciseName === 'string')))));
-    const cardioSessionValid = cardio => object(cardio) &&
-      ['intervals', 'brisk-walk'].includes(cardio.mode) &&
-      Number.isInteger(cardio.stage) && cardio.stage >= 1 && cardio.stage <= 6 &&
-      Array.isArray(cardio.intervals);
-    const sessionValid = session => object(session) && typeof session.dayId === 'string' && object(session.logs) && Object.values(session.logs).every(draftSetsValid) && flowValid(session) &&
-      (session.cardio === undefined || cardioSessionValid(session.cardio));
+    const sessionValid = session => object(session) && typeof session.dayId === 'string' && object(session.logs) && Object.values(session.logs).every(draftSetsValid) && flowValid(session);
     if (!object(data) || !['routine', 'history', 'sessions'].some(key => key in data)) throw new Error('This is not a workout backup');
     if (data.routine !== undefined && (!Array.isArray(data.routine) || !data.routine.length || !data.routine.every(d => object(d) && typeof d.id === 'string' && Array.isArray(d.exercises) && d.exercises.every(ex => object(ex) && typeof ex.id === 'string' && typeof ex.name === 'string' && Number.isInteger(ex.sets) && ex.sets > 0 && typeof ex.targetReps === 'string')))) throw new Error('Invalid routine in backup');
-    if (data.history !== undefined && (!Array.isArray(data.history) || !data.history.every(h => object(h) && typeof h.id === 'string' && Number.isFinite(new Date(h.date).getTime()) && object(h.exercises) && Object.values(h.exercises).every(ex => object(ex) && setsValid(ex.sets)) && (h.cardio === undefined || object(h.cardio))))) throw new Error('Invalid workout history in backup');
+    if (data.history !== undefined && (!Array.isArray(data.history) || !data.history.every(h => object(h) && typeof h.id === 'string' && Number.isFinite(new Date(h.date).getTime()) && object(h.exercises) && Object.values(h.exercises).every(ex => object(ex) && setsValid(ex.sets))))) throw new Error('Invalid workout history in backup');
     if (data.sessions !== undefined && (!Array.isArray(data.sessions) || !data.sessions.every(sessionValid))) throw new Error('Invalid sessions in backup');
     if (data.savedDrafts !== undefined && (!Array.isArray(data.savedDrafts) || !data.savedDrafts.every(draft => sessionValid(draft) && typeof draft.id === 'string' && (draft.recoveryId === undefined || typeof draft.recoveryId === 'string')))) throw new Error('Invalid saved drafts in backup');
     if (data.history?.some(record => record.sessionSnapshot && !sessionValid(record.sessionSnapshot))) throw new Error('Invalid recoverable workout in backup');
@@ -618,9 +582,7 @@
     if (data.lastWeights && !Object.values(data.lastWeights).every(entry => object(entry) && Array.isArray(entry.sets) && setsValid(entry.sets.filter(Boolean)))) throw new Error('Invalid previous weights');
     if (data.deloadActive !== undefined && typeof data.deloadActive !== 'boolean') throw new Error('Invalid deload setting');
     if (data.deloadStartDate !== undefined && (!Number.isFinite(data.deloadStartDate) || data.deloadStartDate < 0)) throw new Error('Invalid deload start');
-    if (data.cardioSettings !== undefined && (!object(data.cardioSettings) || !Number.isInteger(data.cardioSettings.currentStage) || data.cardioSettings.currentStage < 1 || data.cardioSettings.currentStage > 6 || (data.cardioSettings.sessionsAtStage !== undefined && (!Number.isInteger(data.cardioSettings.sessionsAtStage) || data.cardioSettings.sessionsAtStage < 0)))) throw new Error('Invalid cardio settings');
     if (data.timer && !Object.values(data.timer).every(value => value === null || (Number.isFinite(Number(value)) && Number(value) >= 0))) throw new Error('Invalid timer');
-    if (data.timerMeta !== undefined && data.timerMeta !== null && !object(data.timerMeta)) throw new Error('Invalid timer metadata');
     return data;
   },
 
@@ -714,8 +676,7 @@
     // Resolve program revisions before comparing drafts, so repeated legacy imports deduplicate after normalization.
     const emptyStorage = { length: 0, key() { return null; }, getItem() { return null; } };
     const routine = Object.assign(Object.create(this), merged, { history }).prepareRoutineUpgrade(candidate, emptyStorage, {
-      upgradeDefaults: Boolean(restoreSettings && data.routine && Number(data.routineRev || 0) < 25),
-      upgradeCardio: Boolean(restoreSettings && data.routine && Number(data.routineRev || 0) < 28)
+      upgradeDefaults: Boolean(restoreSettings && data.routine && Number(data.routineRev || 0) < 25)
     }).routine;
     const normalize = (session, source = this.routine, preserve = false) => this.normalizeImportedDraft(session, routine, source, { ...merged, history }, preserve);
     const currentDrafts = localSessions.map(session => normalize(session));
@@ -755,12 +716,7 @@
         if (!availableDays.has(session.dayId)) retain(session);
       }
     });
-    const localCardio = this.normalizeCardioSettings?.(this.cardioSettings) || { currentStage: 1, sessionsAtStage: 0 };
-    const incomingCardio = data.cardioSettings ? (this.normalizeCardioSettings?.(data.cardioSettings) || data.cardioSettings) : null;
-    const localCardioDefault = localCardio.currentStage === 1 && localCardio.sessionsAtStage === 0;
-    const nextCardioSettings = incomingCardio && (restoreSettings || localCardioDefault) ? incomingCardio : localCardio;
-    writes.set(this.storageKeys.cardioSettings || 'gym_cardio_settings_v1', JSON.stringify(nextCardioSettings));
-    const nextState = { ...merged, history, routine, cardioSettings: nextCardioSettings, preserveActive: Boolean(this.session && this.hasSessionProgress(this.session) && availableDays.has(this.session.dayId)) };
+    const nextState = { ...merged, history, routine, preserveActive: Boolean(this.session && this.hasSessionProgress(this.session) && availableDays.has(this.session.dayId)) };
     if (restoreSettings) ['wakeLockEnabled', 'deloadActive', 'deloadStartDate'].forEach(key => {
       if (data[key] !== undefined) { writes.set(this.storageKeys[key], String(data[key])); nextState[key] = data[key]; }
     });
@@ -771,8 +727,6 @@
         minimumRest: 'gym_timer_minimum_v1', startedAt: 'gym_timer_started_at_v1'
       };
       Object.entries(keys).forEach(([field, key]) => { if (field in data.timer) writes.set(key, data.timer[field] === null ? null : String(data.timer[field])); });
-      if ('timerMeta' in data) writes.set('gym_timer_meta_v1', data.timerMeta ? JSON.stringify(data.timerMeta) : null);
-      else writes.set('gym_timer_meta_v1', null);
       nextState.restoreTimer = true;
     }
     const staged = Object.assign(Object.create(this), nextState);
@@ -863,14 +817,9 @@
       const day = this.routine.find(day => day.id === session.dayId);
       const archived = this.history.find(record => (record.sessionId || record.sessionSnapshot?.id) === session.id);
       const count = Object.values(session.logs).flat().filter(set => set.completed).length;
-      const cardioDraft = this.isCardioSession?.(session);
-      const cardioCounts = cardioDraft ? this.getCardioSessionCounts?.(session) : null;
-      const detailText = cardioDraft
-        ? (cardioCounts?.mode === 'brisk-walk' ? `Brisk Walk (${session.cardio?.briskWalk?.minutes || 30} min)` : `${cardioCounts?.completedReps || 0}/${cardioCounts?.totalReps || 0} cardio reps`)
-        : `${count} completed sets`;
       const stamp = session.lastInteractionAt || session.startTime || session.createdAt;
       const date = Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toLocaleString() : 'Date unavailable';
-      return `<article class="recovery-draft insight-panel"><h4>${this.escapeHtml(session.dayTitle || day?.title || session.dayId)}</h4><p>${this.escapeHtml(date)} · ${this.escapeHtml(detailText)}</p>
+      return `<article class="recovery-draft insight-panel"><h4>${this.escapeHtml(session.dayTitle || day?.title || session.dayId)}</h4><p>${this.escapeHtml(date)} · ${count} completed sets</p>
         ${!day ? '<p>Restore this draft’s program before resuming it.</p>' : archived ? '<p>This workout is already saved in Progress. Reopen it there to continue.</p>' : `<button type="button" class="secondary-btn recovery-restore-btn" data-recoveryid="${this.escapeHtml(recoveryId)}">Restore draft</button>`}</article>`;
     }).join('');
   }

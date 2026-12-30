@@ -42,11 +42,7 @@ test('the program is preserved except the explicitly approved revisions', () => 
     {id: 'sun___arms_hammer', name: 'Cable Rope Hammer Curl', sets: 3, targetReps: '10–15'},
     {id: 'sun___arms_reverse', name: 'EZ-Bar Reverse Curl', sets: 2, targetReps: '10–15'}
   ]});
-  expected.push(
-    home,
-    { id: 'tue___cardio', title: 'Tue - Cardio (Jog/Walk)', exercises: [] },
-    { id: 'thu___cardio', title: 'Thu - Cardio (Jog/Walk)', exercises: [] }
-  );
+  expected.push(home);
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
 });
 
@@ -64,13 +60,11 @@ test('all published release assets exist and the script versions match the worke
   for (const script of scripts) assert.ok(assets.includes(script), script + ' must be precached');
   const version = /const CACHE_NAME = 'workout-tracker-v(\d+)'/.exec(read('sw.js'))[1];
   assert.ok(read('app.js').includes(`Build v${version}`), 'Settings must display the installed release version');
-  for (const mod of ['migrations', 'storage', 'progression', 'timer', 'view-workout', 'view-insights', 'view-routine', 'cardio']) {
+  for (const mod of ['migrations', 'storage', 'progression', 'timer', 'view-workout', 'view-insights', 'view-routine']) {
     const expected = `./src/${mod}.js?v=${version}`;
     assert.ok(assets.includes(expected), `${expected} must be precached in sw.js`);
     assert.ok(scripts.includes(expected), `${expected} must be loaded by index.html`);
   }
-  assert.ok(assets.includes(`./cardio.css?v=${version}`), `cardio.css?v=${version} must be precached in sw.js`);
-  assert.ok(scripts.includes(`./cardio.css?v=${version}`), `cardio.css?v=${version} must be loaded by index.html`);
   const updater = read('update-manager.js');
   assert.match(updater, /register\('\.\/sw\.js',\s*\{\s*updateViaCache:\s*'none'\s*\}\)/);
 });

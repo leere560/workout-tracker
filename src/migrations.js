@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '28',
+  CURRENT_ROUTINE_REV: '27',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -41,15 +41,33 @@
     const writes = new Map([...legacyWrites, ...defaults.writes]);
     this.prepareFridayHipWork(defaults.routine, this.storageOverlay(writes, storage), writes, options);
     if (!options.fastStartup && typeof applyWeekendProgram === 'function') applyWeekendProgram(defaults.routine);
-    this.prepareCardioOffDays(defaults.routine, options);
-    return { routine: defaults.routine, writes };
+    const finalRoutine = this.prepareCardioRollback(defaults.routine, this.storageOverlay(writes, storage), writes);
+    return { routine: finalRoutine, writes };
   },
 
-  prepareCardioOffDays(routine, options = {}) {
-    if (typeof addCardioOffDays !== 'function') return;
-    if (options.fastStartup && routine.some(day => day.cardioPlanVersion === 1)) return;
-    if (options.upgradeCardio === false) return;
-    addCardioOffDays(routine);
+  prepareCardioRollback(routine, storage, writes) {
+    const cardioIds = new Set(['tue___cardio', 'thu___cardio']);
+    const isLegacyCardio = day => day && cardioIds.has(day.id) && (day.kind === 'cardio' || (Array.isArray(day.exercises) && day.exercises.length === 0));
+    if (!Array.isArray(routine) || !routine.some(isLegacyCardio)) return routine;
+    const cleaned = routine.filter(day => !isLegacyCardio(day));
+    if (!cleaned.length) return routine;
+    cardioIds.forEach(id => {
+      const key = typeof this.getSessionKey === 'function' ? this.getSessionKey(id) : `${this.storageKeys?.currentSessionPrefix || 'gym_session_'}${id}`;
+      const raw = storage?.getItem?.(key);
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        const hasDone = Boolean(parsed?.cardio?.reps?.some(r => r?.completed) || parsed?.cardio?.warmupCompleted || parsed?.cardio?.cooldownCompleted || parsed?.cardio?.briskCompleted);
+        if (!hasDone) writes.set(key, null);
+      } catch (_) {}
+    });
+    const metaRaw = storage?.getItem?.('gym_timer_meta_v1');
+    if (metaRaw) {
+      try {
+        if (JSON.parse(metaRaw)?.kind === 'cardio') writes.set('gym_timer_meta_v1', null);
+      } catch (_) {}
+    }
+    return cleaned;
   },
 
   // Only an untouched v49 workout should acquire additional sets. Active, edited,

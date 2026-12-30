@@ -35,7 +35,7 @@ function setup() {
 
 test('schedule chooses today or the next scheduled day for every weekday', () => {
   const { app } = setup();
-  [4, 6, 0, 7, 1, 2, 3].forEach((expected, index) => {
+  [4, 0, 0, 1, 1, 2, 3].forEach((expected, index) => {
     assert.equal(app.getSuggestedDayIndex(local(19 + index)), expected);
     assert.equal(app.getResumeDayIndex(local(19 + index)), expected);
   });
@@ -44,21 +44,19 @@ test('schedule chooses today or the next scheduled day for every weekday', () =>
 test('confirmed completion, including early completion, skips the matching workout this week', () => {
   const { app, finish } = setup();
   finish(0, local(21), { totalCompletedSets: 1 });
-  assert.equal(app.getResumeDayIndex(local(21)), 7);
-  assert.equal(app.getSuggestedDayIndex(local(22)), 7);
-  finish(7, local(21));
+  assert.equal(app.getResumeDayIndex(local(21)), 1);
   assert.equal(app.getSuggestedDayIndex(local(22)), 1);
   finish(1, local(21), { totalCompletedSets: 1 });
   assert.equal(app.getSuggestedDayIndex(local(21)), 2);
   app.history = [];
   finish(4, local(19));
-  assert.equal(app.getSuggestedDayIndex(local(19)), 6);
+  assert.equal(app.getSuggestedDayIndex(local(19)), 0);
 });
 
 test('missed workouts do not displace the next schedule and old weeks never skip a new occurrence', () => {
   const { app, finish } = setup();
-  assert.equal(app.getSuggestedDayIndex(local(22)), 7);
-  for (let index = 0; index < app.routine.length; index++) finish(index, local(19));
+  assert.equal(app.getSuggestedDayIndex(local(22)), 1);
+  for (let index = 0; index < 5; index++) finish(index, local(19));
   assert.equal(app.getSuggestedDayIndex(local(21)), 4);
   assert.equal(app.getSuggestedDayIndex(local(25)), 4);
   assert.equal(app.getSuggestedDayIndex(local(26)), 4);
@@ -68,16 +66,16 @@ test('missed workouts do not displace the next schedule and old weeks never skip
 test('history uses stable day ID, then snapshot ID, then exact titles only', () => {
   const { app, finish } = setup();
   finish(0, local(21), { dayId: undefined, sessionSnapshot: { dayId: app.routine[0].id } });
-  assert.equal(app.getSuggestedDayIndex(local(21)), 7);
+  assert.equal(app.getSuggestedDayIndex(local(21)), 1);
   app.history = [{ dayTitle: 'Wed - Upper A', date: '2026-10-21' }];
-  assert.equal(app.getSuggestedDayIndex(local(21)), 7);
+  assert.equal(app.getSuggestedDayIndex(local(21)), 1);
   app.history[0].dayTitle = 'Wed';
   assert.equal(app.getSuggestedDayIndex(local(21)), 0);
   app.history = [{ dayId: 'removed-day', dayTitle: app.routine[0].title, sessionSnapshot: { dayId: app.routine[0].id }, date: '2026-10-21' }];
   assert.equal(app.getSuggestedDayIndex(local(21)), 0);
   app.routine[0].title = 'My chest workout';
   app.history = [{ dayTitle: 'Wed - Upper A', date: '2026-10-21' }];
-  assert.equal(app.getSuggestedDayIndex(local(21)), 7);
+  assert.equal(app.getSuggestedDayIndex(local(21)), 1);
 });
 
 test('schedule resolves stable IDs after reordering or renaming and accepts custom weekday prefixes', () => {

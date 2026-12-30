@@ -250,7 +250,6 @@
   },
 
   hasSessionProgress(session) {
-    if (this.isCardioSession?.(session)) return Boolean(this.hasCardioSessionProgress?.(session));
     if (!session?.logs) return false;
     const day = this.routine?.find(day => day.id === session.dayId);
     const defaultOrder = day && this.sessionExercises(day, session).map(ex => ex.id);
@@ -288,9 +287,6 @@
   },
 
   normalizeSessionFlow(session, day = this.routine.find(day => day.id === session.dayId)) {
-    if (this.isCardioDay?.(day) || this.isCardioSession?.(session)) {
-      return this.normalizeCardioSession?.(session, day) || session;
-    }
     this.ensureHipMachineRows(session, day);
     const ids = this.sessionExercises(day, session).map(ex => ex.id);
     const order = Array.isArray(session.exerciseOrder) ? session.exerciseOrder : [];
@@ -347,15 +343,8 @@
     if (!session) return 0;
     const today = this.getLocalDateKey(now);
     if (!today) return 0;
-    const cardioTimes = this.isCardioSession?.(session) ? [
-      session.cardio?.warmup?.completedAt,
-      session.cardio?.cooldown?.completedAt,
-      session.cardio?.briskWalk?.completedAt,
-      ...(session.cardio?.intervals || []).map(row => row?.completedAt)
-    ] : [];
     const timestamps = Object.prototype.hasOwnProperty.call(session, 'lastInteractionAt') ? [session.lastInteractionAt] : [
       session.startTime,
-      ...cardioTimes,
       ...[session.logs, session.warmups].flatMap(collection => Object.values(collection || {}).flatMap(sets =>
         Array.isArray(sets) ? sets.filter(set => set?.completed).map(set => set.completedAt) : []))
     ];
