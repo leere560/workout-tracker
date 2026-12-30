@@ -326,42 +326,66 @@
   flex-direction: column;
   gap: 14px;
 }
-.cardio-ready-badge {
-  display: grid;
-  place-items: center;
-  width: 72px;
-  height: 72px;
-  margin: 6px auto 0;
+.cardio-go-circle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: clamp(138px, 24dvh, 216px);
+  aspect-ratio: 1;
+  margin: 2px auto 12px;
+  padding: 16px;
+  border: 0;
   border-radius: 50%;
-  background: #242e1e;
-  border: 2px solid var(--lime);
-  color: var(--lime);
-  font-size: 32px;
+  background: var(--lime);
+  color: #142006;
+  text-align: center;
+  box-shadow: 0 0 0 6px rgba(209, 250, 114, 0.18);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.cardio-go-circle:active {
+  transform: scale(0.96);
+}
+.cardio-go-circle:focus-visible {
+  outline: 3px solid var(--text-primary);
+  outline-offset: 6px;
+}
+.cardio-go-circle strong {
+  font-size: clamp(24px, 3.8dvh, 32px);
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  line-height: 1.1;
+}
+.cardio-go-circle .cardio-go-sub {
+  font-size: 15px;
   font-weight: 700;
+  color: #1f310b;
+}
+.cardio-go-circle small {
+  font-size: 15px;
+  font-weight: 600;
+  color: #293e10;
 }
 .cardio-ready-next {
   text-align: center;
   line-height: 1.45;
-}
-.cardio-ready-next small {
-  color: var(--lime);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1px;
-}
-.cardio-ready-next h3 {
-  font-size: 24px;
-  margin: 4px 0;
-  color: var(--text-primary);
 }
 .cardio-ready-next p {
   margin: 0;
   font-size: 15px;
   color: var(--text-secondary);
 }
-.cardio-sheet-ready .primary-btn,
 .cardio-sheet-ready .secondary-btn {
   width: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cardio-go-circle {
+    transition: none;
+  }
+  .cardio-go-circle:active {
+    transform: none;
+  }
 }
 .rd-cardio-panel .insight-meta {
   white-space: nowrap;

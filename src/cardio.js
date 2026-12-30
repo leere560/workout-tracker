@@ -866,30 +866,34 @@
           : 'Brisk walk complete ✓';
 
     const actionHtml = next?.type === 'jog'
-      ? `<div class="cardio-ready-next">
-           <small>READY WHEN YOU ARE</small>
-           <h3>Rep ${next.rep} of ${next.totalReps}</h3>
+      ? `<button type="button" class="cardio-go-circle cardio-ready-start-btn" data-phase="jog" data-repidx="${next.repIdx}" autofocus>
+           <strong>Start Jog</strong>
+           <span class="cardio-go-sub">Rep ${next.rep} of ${next.totalReps}</span>
+           <small>${e(this.formatCardioClock(next.seconds))}</small>
+         </button>
+         <div class="cardio-ready-next">
            <p>${e(this.formatCardioDuration(next.seconds))} easy jog → auto ${e(this.formatCardioDuration(next.walkSeconds))} walk</p>
-         </div>
-         <button type="button" class="primary-btn cardio-ready-start-btn" data-phase="jog" data-repidx="${next.repIdx}" autofocus>Start Jog · Rep ${next.rep} of ${next.totalReps} (${e(this.formatCardioClock(next.seconds))})</button>`
+         </div>`
       : next?.type === 'cooldown'
-        ? `<div class="cardio-ready-next">
-             <small>ALL ${counts.totalReps} REPS COMPLETE</small>
-             <h3>Optional 5:00 Cooldown Walk</h3>
+        ? `<button type="button" class="cardio-go-circle cardio-ready-start-btn" data-phase="cooldown" autofocus>
+             <strong>Cooldown</strong>
+             <span class="cardio-go-sub">5:00 Walk</span>
+             <small>All ${counts.totalReps} reps done</small>
+           </button>
+           <div class="cardio-ready-next">
              <p>${e(this.formatCardioClock(counts.totalJogSeconds))} jogged · ${e(this.formatCardioClock(counts.totalWalkSeconds))} walked so far</p>
            </div>
-           <button type="button" class="primary-btn cardio-ready-start-btn" data-phase="cooldown" autofocus>Start 5:00 Cooldown Walk</button>
            <button type="button" class="secondary-btn cardio-ready-finish-btn">Skip cooldown & finish</button>`
-        : `<div class="cardio-ready-next">
-             <small>SESSION COMPLETE</small>
-             <h3>Ready to save</h3>
+        : `<button type="button" class="cardio-go-circle cardio-ready-finish-btn" autofocus>
+             <strong>Finish</strong>
+             <span class="cardio-go-sub">Review & save</span>
+           </button>
+           <div class="cardio-ready-next">
              <p>${counts.mode === 'brisk-walk' ? `${this.session.cardio.briskWalk.minutes} min brisk walk completed` : `${counts.completedReps}/${counts.totalReps} reps · ${e(this.formatCardioClock(counts.totalJogSeconds))} jogged · ${e(this.formatCardioClock(counts.totalWalkSeconds))} walked`}</p>
-           </div>
-           <button type="button" class="primary-btn cardio-ready-finish-btn" autofocus>Review & finish workout</button>`;
+           </div>`;
 
     view.innerHTML = `<div class="modal-content cardio-sheet cardio-sheet-ready">
       <div class="rest-heading"><h2 id="restHeading">${e(doneTitle)}</h2><button type="button" aria-label="Close timer sheet" class="rest-hide">×</button></div>
-      <div class="cardio-ready-badge" aria-hidden="true">✓</div>
       ${actionHtml}
       <button type="button" class="secondary-btn rest-hide cardio-sheet-min-btn">Back to workout</button>
       <div id="cardioSheetAnnouncer" class="sr-only" role="status" aria-live="assertive" aria-atomic="true"></div>

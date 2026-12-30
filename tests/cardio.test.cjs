@@ -248,7 +248,9 @@ test('Jog timer auto-transitions to Walk timer and Walk always waits for user ta
   assert.equal(app.cardioReadyState.completedPhase, 'walk');
   assert.equal(restView.open, true);
   assert.match(restView.innerHTML, /Rep 1 of 8 logged/);
-  assert.match(restView.innerHTML, /Start Jog · Rep 2 of 8/);
+  assert.match(restView.innerHTML, /cardio-go-circle/);
+  assert.match(restView.innerHTML, /Start Jog/);
+  assert.match(restView.innerHTML, /Rep 2 of 8/);
   assert.equal(app.getNextCardioStep().type, 'jog');
   assert.equal(app.getNextCardioStep().rep, 2);
 });
