@@ -266,6 +266,7 @@
           parsed.dayTitle ||= day.title;
           parsed.swaps ||= {};
           this.upgradeUnstartedWeekend(parsed, day);
+          this.upgradeUnstartedV53(parsed, day);
           // Only a provably untouched session may be recalculated when deload changes.
           const untouched = parsed.initialLogs && !this.hasSessionProgress(parsed);
           if (untouched && Boolean(parsed.deload) !== Boolean(this.deloadActive)) return this.initNewSession(dayIndex);
@@ -361,6 +362,7 @@
     const targets = Object.assign(Object.create(this), state, { routine, session, deloadActive: Boolean(session.deload) });
     if (day.id === 'fri___lower_a') targets.ensureHipMachineRows(session, day);
     if (!preserveDraft) targets.upgradeUnstartedWeekend(session, day);
+    if (!preserveDraft) targets.upgradeUnstartedV53(session, day, sourceDay);
     const untouched = !preserveDraft && session.initialLogs && !targets.hasSessionProgress(session);
     targets.reconcileMondaySession(session, day, { preserve: !untouched });
     day.exercises.forEach(ex => {

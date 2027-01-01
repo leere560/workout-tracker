@@ -13,15 +13,22 @@ test('the program is preserved except the explicitly approved revisions', () => 
   })) }));
   const expected = JSON.parse(read('tests/fixtures/original-program.json'));
   const changes = {
+    wed___upper_a_ex4: {targetReps: '10–15'},
     fri___lower_a_ex1: {name: 'Hack Squat'},
+    fri___lower_a_ex2: {sets: 3},
+    fri___lower_a_ex3: {sets: 3},
+    fri___lower_a_ex4: {sets: 3},
+    fri___lower_a_ex5: {targetReps: '10–15'},
     mon__lower_b_ex_hip_thrust: {name: '45-Degree Back Extension', sets: 3, targetReps: '10–12'},
-    wed___upper_a_opt_facepull: {name: 'Machine Reverse Pec Deck / Rear Delt', sets: 3},
+    wed___upper_a_opt_facepull: {name: 'Machine Reverse Pec Deck / Rear Delt', sets: 3, targetReps: '10–15'},
     sat___upper_b_ex1: {name: 'Incline Dumbbell Bench Press'},
-    sat___upper_b_ex3: {name: 'Seated Dumbbell Shoulder Press'},
+    sat___upper_b_ex3: {name: 'Seated Dumbbell Shoulder Press', targetReps: '8–12'},
+    sat___upper_b_ex4: {sets: 3},
     sun___db_arms_ex2: {name: 'Leaning Dumbbell Lateral Raise', targetReps: '10–12'},
     mon__lower_b_ex2: {name: '45° Leg Press', targetReps: '8–12'},
+    mon__lower_b_ex5: {sets: 3},
     mon__lower_b_ex_back_ext: {name: 'Seated Hip Abduction', sets: 2, targetReps: '12–20'},
-    mon__lower_b_ex6: {name: 'Machine Crunch', sets: 3, targetReps: '10–12'}
+    mon__lower_b_ex6: {name: 'Machine Crunch', sets: 3, targetReps: '10–15'}
   };
   expected.forEach(day => day.exercises.forEach(ex => Object.assign(ex, changes[ex.id] || {})));
   const friday = expected.find(day => day.id === 'fri___lower_a');
@@ -36,10 +43,10 @@ test('the program is preserved except the explicitly approved revisions', () => 
   const [home] = expected.splice(3, 1, {id: 'sun___arms', title: 'Sun - Arms', exercises: [
     {id: 'sun___arms_overhead', name: 'Overhead Cable Triceps Extension', sets: 3, targetReps: '10–15'},
     {id: 'sun___arms_bayesian', name: 'Bayesian Cable Curl', sets: 3, targetReps: '10–15'},
-    {id: 'sun___arms_dip', name: 'Seated Triceps Dip Machine', sets: 3, targetReps: '8–12'},
-    {id: 'sun___arms_preacher', name: 'Machine Preacher Curl', sets: 3, targetReps: '8–12'},
-    {id: 'sun___arms_crossbody', name: 'Single-Arm Crossbody Cable Triceps Extension', sets: 3, targetReps: '10–15'},
-    {id: 'sun___arms_hammer', name: 'Cable Rope Hammer Curl', sets: 3, targetReps: '10–15'},
+    {id: 'sun___arms_dip', name: 'Seated Triceps Dip Machine', sets: 2, targetReps: '8–12'},
+    {id: 'sun___arms_preacher', name: 'Machine Preacher Curl', sets: 2, targetReps: '8–12'},
+    {id: 'sun___arms_crossbody', name: 'Single-Arm Crossbody Cable Triceps Extension', sets: 2, targetReps: '10–15'},
+    {id: 'sun___arms_hammer', name: 'Cable Rope Hammer Curl', sets: 2, targetReps: '10–15'},
     {id: 'sun___arms_reverse', name: 'EZ-Bar Reverse Curl', sets: 2, targetReps: '10–15'}
   ]});
   expected.push(home);

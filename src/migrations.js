@@ -1,6 +1,6 @@
 // Routine normalization, one-time workout provisioning, and schema migrations.
 (globalThis.WorkoutAppMixins ||= []).push({
-  CURRENT_ROUTINE_REV: '27',
+  CURRENT_ROUTINE_REV: '29',
 
   normalizeRoutineData(input) {
     const routine = JSON.parse(JSON.stringify(input));
@@ -42,7 +42,51 @@
     this.prepareFridayHipWork(defaults.routine, this.storageOverlay(writes, storage), writes, options);
     if (!options.fastStartup && typeof applyWeekendProgram === 'function') applyWeekendProgram(defaults.routine);
     const finalRoutine = this.prepareCardioRollback(defaults.routine, this.storageOverlay(writes, storage), writes);
+    this.prepareV53Prescriptions(finalRoutine, this.storageOverlay(writes, storage), writes, options);
     return { routine: finalRoutine, writes };
+  },
+
+  prepareV53Prescriptions(routine, storage, writes, options = {}) {
+    const targetIds = ['wed___upper_a', 'fri___lower_a', 'sat___upper_b', 'sun___arms', 'mon__lower_b'];
+    if (options.fastStartup && targetIds.every(id => {
+      const day = routine.find(item => item.id === id);
+      return !day || day.v53PrescriptionVersion === 1;
+    })) return;
+    const priorDays = new Map(routine.map(day => [day.id, JSON.parse(JSON.stringify(day))]));
+    if (typeof applyV53Prescriptions === 'function') applyV53Prescriptions(routine);
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key !== this.storageKeys.legacyCurrentSession && !key.startsWith(this.storageKeys.currentSessionPrefix)) continue;
+      let draft;
+      try { draft = JSON.parse(storage.getItem(key)); } catch (_) { continue; }
+      const day = routine.find(item => item.id === draft?.dayId);
+      if (!day?.v53PrescriptionVersion || draft?.v53PrescriptionVersion === day.v53PrescriptionVersion || !draft?.logs) continue;
+      const before = JSON.stringify(draft);
+      this.upgradeUnstartedV53(draft, day, priorDays.get(day.id));
+      if (JSON.stringify(draft) !== before) writes.set(key, JSON.stringify(draft));
+    }
+  },
+
+  upgradeUnstartedV53(session, day, priorDay = null) {
+    if (!day?.v53PrescriptionVersion || session?.v53PrescriptionVersion === day.v53PrescriptionVersion || !session?.initialLogs || !session?.logs) return;
+    const priorView = Object.assign(Object.create(this), { routine: [priorDay || day] });
+    if (priorView.hasSessionProgress(session)) return;
+    const targets = Object.assign(Object.create(this), { routine: [day], session, deloadActive: Boolean(session.deload) });
+    for (const ex of day.exercises) {
+      const rows = session.logs[ex.id];
+      if (!Array.isArray(rows) || rows.some(row => !this.isSetPending(row) || (row.exerciseName && row.exerciseName !== ex.name))) continue;
+      const count = session.deload ? Math.max(2, Math.floor(ex.sets * 0.67)) : ex.sets;
+      session.logs[ex.id] = Array.from({ length: count }, (_, index) => {
+        const target = targets.getSetTarget(ex, index, ex.name);
+        return {
+          setNum: index + 1, weight: target.targetWeight, reps: target.targetReps, completed: false, rir: null,
+          exerciseName: ex.name, muscle: ex.muscle, targetReps: ex.targetReps, needsBaseline: Boolean(target.needsBaseline)
+        };
+      });
+      session.initialLogs[ex.id] = JSON.parse(JSON.stringify(session.logs[ex.id]));
+      if (session.warmups?.[ex.id]?.every(w => w.autoWarmup && !w.completed && !w.skipped)) delete session.warmups[ex.id];
+    }
+    session.v53PrescriptionVersion = day.v53PrescriptionVersion;
   },
 
   prepareCardioRollback(routine, storage, writes) {

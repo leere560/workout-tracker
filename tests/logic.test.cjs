@@ -38,7 +38,9 @@ test('straight rest honors prescribed short intervals or the two-minute minimum 
   const { app } = harness();
   for (const day of app.routine) for (const ex of day.exercises) {
     const short = {wed___upper_a_ex4: 75, wed___upper_a_opt_facepull: 75, sat___upper_b_ex2: 90,
-      sat___upper_b_rear: 75, sun___arms_reverse: 75};
+      sat___upper_b_rear: 75, sun___arms_reverse: 75,
+      fri___lower_a_ex_abduction: 75, fri___lower_a_ex_adduction: 75, fri___lower_a_ex5: 90,
+      mon__lower_b_ex_back_ext: 75, mon__lower_b_ex_adduction: 75, mon__lower_b_ex6: 90};
     if (short[ex.id]) assert.equal(app.getRestSeconds(ex), short[ex.id]);
     else assert.ok(ex.restSeconds >= 120);
     assert.equal(ex.rest, app.formatRest(ex.restSeconds));
@@ -66,7 +68,7 @@ test('guidance alternates pairs, handles uneven counts, undone and out-of-order 
     order.push(`${next.ex.id}:${next.setIdx}`);
     app.session.logs[next.ex.id][next.setIdx].completed = true;
   }
-  assert.deepEqual(order, [0, 1, 2].flatMap(i => pair.map(ex => `${ex.id}:${i}`)).concat(`${pair[1].id}:3`));
+  assert.deepEqual(order, [0, 1].flatMap(i => pair.map(ex => `${ex.id}:${i}`)).concat(`${pair[1].id}:2`));
   app.session.logs[pair[0].id][0].completed = false;
   app.session.logs[pair[1].id][1].completed = false;
   assert.equal(app.getNextSet().ex.id, pair[0].id);

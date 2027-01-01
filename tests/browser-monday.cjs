@@ -35,7 +35,7 @@ delete monday.legPressSupersetFlowVersion;
       assert.equal(state.calf.superset.leadWorking, true);
       assert.equal(state.abd.name, 'Seated Hip Abduction'); assert.equal(state.abd.sets, 2); assert.equal(state.abd.targetReps, '12–20');
       assert.equal(state.add.name, 'Seated Hip Adduction'); assert.equal(state.add.sets, 2); assert.equal(state.add.targetReps, '12–20');
-      assert.equal(state.count, 20); assert.equal(state.pressRest, 90); assert.equal(state.calfRest, 90);
+      assert.equal(state.count, 19); assert.equal(state.pressRest, 90); assert.equal(state.calfRest, 90);
       assert.equal(state.pressSuperset.id, 'lower_b_leg_press_calf'); assert.equal(state.calfSuperset.id, 'lower_b_leg_press_calf');
       assert.equal(state.saved.weight, 180); assert.equal(state.saved.completed, true); assert.equal(state.rows.length, 2); assert.equal(state.overflow, false);
       const summary = page.locator('.workout-overview > summary'); if (!await page.locator('.workout-overview').evaluate(el => el.open)) await summary.click();

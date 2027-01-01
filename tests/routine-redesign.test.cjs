@@ -39,7 +39,7 @@ test('Routine shows paired rest and calf-first 4:3 working order, without workou
   const html = app.routineEditorEl.innerHTML;
   assert.match(html, /Superset · 90 sec rest/);
   assert.match(html, /Warm up first/);
-  assert.deepEqual([...html.matchAll(/>([CP]\d)<\/span>/g)].map(m => m[1]), ['C1','P1','C2','P2','C3','P3','C4']);
+  assert.deepEqual([...html.matchAll(/>([CP]\d)<\/span>/g)].map(m => m[1]), ['C1','P1','C2','P2','C3','P3']);
   assert.doesNotMatch(html, /delete-routine-ex-btn/);
   assert.match(html, /Warm-up preferences for 45° Leg Press/);
 });
@@ -54,8 +54,8 @@ test('Editing exercises, moving pairs and previewing weekly impact do not save u
   const day = app.routineEdit.day;
   assert.deepEqual(Array.from(day.exercises.slice(0, 4), ex => ex.id), [back.id, curl.id, press.id, calf.id]);
   const html = app.routineDayPreview(day);
-  assert.match(html, /104 → 105/);
-  assert.match(html, /Hamstrings<\/span><b>10 → 11/);
+  assert.match(html, /95 → 96/);
+  assert.match(html, /Hamstrings<\/span><b>9 → 10/);
   assert.equal(app.commitRoutineEdit(), false);
   assert.deepEqual([...store], before);
   assert.equal(app.routine[4].exercises[3].sets, 3);

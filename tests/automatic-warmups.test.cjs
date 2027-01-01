@@ -41,16 +41,16 @@ test('Monday automatically prepares only the leg press before calf-first work, a
   assert.equal(app.getWarmupSets(calf.id).length, 0);
   assert.deepEqual(Array.from(app.getWarmupSets(press.id), s => [s.weight, s.reps]), [[140,10],[190,5],[230,2]]);
   const order = [];
-  for (let i=0; i<10; i++) {
+  for (let i=0; i<9; i++) {
     const next = app.getNextSet();
     order.push((next.type === 'warmup' ? 'W' : (next.ex.id === calf.id ? 'C' : 'P')) + (next.setIdx+1));
     if (next.type === 'warmup') app.toggleWarmupCompletion(next.ex.id, next.setIdx);
     else app.toggleSetCompletion(next.ex.id, next.setIdx);
     assert.equal(app.prepareAutomaticWarmups(), false);
   }
-  assert.deepEqual(order, ['W1','W2','W3','C1','P1','C2','P2','C3','P3','C4']);
+  assert.deepEqual(order, ['W1','W2','W3','C1','P1','C2','P2','C3','P3']);
   assert.deepEqual(app.times.slice(0,3), [[90,90],[90,90],[90,0]]);
-  assert.equal(app.getWorkingSetCounts().completed, 10);
+  assert.equal(app.getWorkingSetCounts().completed, 9);
 });
 
 test('skipping and restoring an automatic warm-up keeps its values after a working load changes and reload', () => {

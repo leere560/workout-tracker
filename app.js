@@ -1,5 +1,5 @@
 // Core controller & bootstrap for LiftLog Workout Tracker.
-const APP_BUILD_VERSION = 'Build v52';
+const APP_BUILD_VERSION = 'Build v53';
 
 class WorkoutApp {
   constructor() {
@@ -408,6 +408,7 @@ class WorkoutApp {
 
     session.initialLogs = JSON.parse(JSON.stringify(session.logs));
     if (day.weekendVersion) session.weekendVersion = day.weekendVersion;
+    if (day.v53PrescriptionVersion) session.v53PrescriptionVersion = day.v53PrescriptionVersion;
     if (day.id === 'mon__lower_b') session.mondayRevision = 1;
     return session;
   }

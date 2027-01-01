@@ -57,6 +57,7 @@ function setup({simplify = false, real = false, v38 = false, v42 = false} = {}) 
   const app = Object.create(context.App.prototype);
   // These fixtures predate the v46, v48 and v50 program updates.
   vm.runInContext("applyWeekendProgram = () => {}", context);
+  vm.runInContext("applyV53Prescriptions = () => {}", context);
   app.prepareFridayHipWork = () => {};
   app.prepareLiftLogDefaults = routine => ({routine, writes: new Map()});
   // Keep historical v36/v37/v38 regressions on their respective stages.

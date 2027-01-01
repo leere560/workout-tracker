@@ -27,7 +27,7 @@ const os = require('node:os');
         app.session.startTime = new Date(Date.now()-1020000).toISOString();
         app.renderWorkout();
       });
-      const order = ['W1','W2','W3','C1','P1','C2','P2','C3','P3','C4'];
+      const order = ['W1','W2','W3','C1','P1','C2','P2','C3','P3'];
       for (const step of order) {
         const actual = await page.evaluate(() => {
           const s = app.getNextSet();
@@ -69,7 +69,7 @@ const os = require('node:os');
           await page.evaluate(()=>document.querySelectorAll('.timer-complete-toast,.timer-complete-flash').forEach(e=>e.remove()));
         } else await page.click('#endRest');
       }
-      assert.equal(await page.evaluate(()=>app.getWorkingSetCounts().completed),10);
+      assert.equal(await page.evaluate(()=>app.getWorkingSetCounts().completed),9);
       assert.equal(await page.evaluate(()=>app.getNextSet().ex.name),'Lying Leg Curl');
       await page.click('.machine-menu-btn');await shot('equipment');await page.click('#equipmentMenu [data-action="defer"]');
       assert.equal(await page.evaluate(()=>app.getNextSet().ex.name),'Seated Hip Abduction');
@@ -78,7 +78,7 @@ const os = require('node:os');
       await page.click('#finishWorkoutBtn');await page.click('#confirmFinishBtn');
       await page.waitForSelector('#reopenSummaryBtn');await shot('finish');
       await page.click('#reopenSummaryBtn');
-      assert.equal(await page.evaluate(()=>app.getWorkingSetCounts().completed),10);
+      assert.equal(await page.evaluate(()=>app.getWorkingSetCounts().completed),9);
       await page.evaluate(async()=>{await navigator.serviceWorker.ready});
       await context.setOffline(true);
       await page.reload();

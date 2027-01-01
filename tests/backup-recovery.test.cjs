@@ -456,6 +456,7 @@ function beforeFridayHipWork() {
   const {app, values} = fixture;
   const friday = app.routine[1];
   delete friday.fridayHipVersion;
+  delete friday.v53PrescriptionVersion;
   friday.exercises.splice(4, 2);
   values.set('routine', JSON.stringify(app.routine));
   values.set('routineRev', '25');
@@ -474,19 +475,19 @@ test('Friday hip work upgrades live and recovery drafts atomically without touch
   assert.deepEqual(snapshot(), before);
   app.routine = app.loadRoutine();
   const friday = app.routine[1], monday = app.routine[4];
-  assert.equal(app.getWorkingSetCounts(app.initNewSession(4)).total, 20);
+  assert.equal(app.getWorkingSetCounts(app.initNewSession(4)).total, 19);
   assert.deepEqual(Array.from(friday.exercises.slice(4), ex => ex.name),
     ['Seated Hip Abduction', 'Seated Hip Adduction', 'Kneeling Cable Crunch']);
   for (const ex of friday.exercises.slice(4, 6)) {
     const other = monday.exercises.find(item => item.name === ex.name);
     assert.notEqual(ex.id, other.id);
     assert.equal(ex.sets + other.sets, 4);
-    assert.deepEqual([ex.sets, ex.targetReps, ex.restSeconds, ex.superset], [2, '12–20', 120, null]);
+    assert.deepEqual([ex.sets, ex.targetReps, ex.restSeconds, ex.superset], [2, '12–20', 75, null]);
     assert.equal(ex.previousExercise, undefined);
   }
   for (const [key, prior] of entries) {
     const upgraded = JSON.parse(values.get(key));
-    assert.equal(app.getWorkingSetCounts(upgraded).total, 22);
+    assert.equal(app.getWorkingSetCounts(upgraded).total, 19);
     assert.deepEqual(upgraded.exerciseOrder, Array.from(friday.exercises, ex => ex.id));
     assert.equal(upgraded.id, prior.id);
     for (const id of Object.keys(prior.logs)) assert.deepEqual(upgraded.logs[id], clone(prior.logs[id]));
@@ -503,7 +504,7 @@ test('reimporting a pre-v48 Friday backup adds both machines once and keeps a si
   for (let i = 0; i < 2; i++) {
     assert.equal(app.importData(data, {restoreSettings: true}), true);
     assert.equal(app.routine[1].exercises.length, 7);
-    assert.equal(app.getWorkingSetCounts(app.loadSession(1)).total, 22);
+    assert.equal(app.getWorkingSetCounts(app.loadSession(1)).total, 19);
     assert.equal(app.getSavedDrafts(app.routine[1].id).length, 0);
   }
 });

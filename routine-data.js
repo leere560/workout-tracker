@@ -1254,6 +1254,88 @@ function applyWeekendProgram(routine) {
 const DEFAULT_ROUTINE = JSON.parse(JSON.stringify(V49_ROUTINE));
 applyWeekendProgram(DEFAULT_ROUTINE);
 
+function applyV53Prescriptions(routine) {
+  if (!Array.isArray(routine)) return;
+  const setRest = (ex, seconds) => {
+    ex.restSeconds = seconds;
+    ex.rest = seconds === 180 ? '3 min' : seconds === 120 ? '2 min' : `${seconds} sec`;
+    if (seconds < 120) ex.minRestSeconds = seconds;
+    else delete ex.minRestSeconds;
+  };
+  const oldSatTip = 'Alternate for three rounds, then finish with the fourth flye set. Rest 60 seconds after each set.';
+  const newSatTip = 'Alternate for three rounds. Rest 60 seconds after each set.';
+
+  const wed = routine.find(day => day.id === 'wed___upper_a');
+  if (wed && wed.v53PrescriptionVersion !== 1) {
+    wed.exercises.forEach(ex => {
+      if (ex.id === 'wed___upper_a_ex1' && ex.restSeconds === 120) setRest(ex, 180);
+      if (ex.id === 'wed___upper_a_ex4' && ex.name === 'Cable Lateral Raise' && ex.targetReps === '8–12') ex.targetReps = '10–15';
+      if (ex.id === 'wed___upper_a_opt_facepull' && ex.name === 'Machine Reverse Pec Deck / Rear Delt' && ex.targetReps === '10–12') ex.targetReps = '10–15';
+    });
+    wed.v53PrescriptionVersion = 1;
+  }
+
+  const fri = routine.find(day => day.id === 'fri___lower_a');
+  if (fri && fri.v53PrescriptionVersion !== 1) {
+    fri.exercises.forEach(ex => {
+      if (['fri___lower_a_ex2', 'fri___lower_a_ex3', 'fri___lower_a_ex4'].includes(ex.id) && ex.sets === 4) ex.sets = 3;
+      if (ex.id === 'fri___lower_a_ex_abduction' && ex.name === 'Seated Hip Abduction' && ex.restSeconds === 120) setRest(ex, 75);
+      if (ex.id === 'fri___lower_a_ex_adduction' && ex.name === 'Seated Hip Adduction' && ex.restSeconds === 120) setRest(ex, 75);
+      if (ex.id === 'fri___lower_a_ex5') {
+        if (ex.name === 'Kneeling Cable Crunch' && ex.targetReps === '10–12') ex.targetReps = '10–15';
+        if (ex.restSeconds === 120) setRest(ex, 90);
+      }
+    });
+    fri.v53PrescriptionVersion = 1;
+  }
+
+  const sat = routine.find(day => day.id === 'sat___upper_b');
+  if (sat && sat.v53PrescriptionVersion !== 1) {
+    sat.exercises.forEach(ex => {
+      if (ex.id === 'sat___upper_b_ex1' && ex.restSeconds === 120) setRest(ex, 180);
+      if (ex.id === 'sat___upper_b_ex3') {
+        if (ex.name === 'Seated Dumbbell Shoulder Press' && ex.targetReps === '8–10') ex.targetReps = '8–12';
+        if (ex.restSeconds === 120) setRest(ex, 180);
+      }
+      if (ex.id === 'sat___upper_b_ex4') {
+        if (ex.sets === 4) ex.sets = 3;
+        if (ex.superset?.id === 'upper_b_chest_side' && ex.superset.tip === oldSatTip) ex.superset.tip = newSatTip;
+      }
+      if (ex.id === 'sat___upper_b_lateral') {
+        if (ex.superset?.id === 'upper_b_chest_side' && ex.superset.tip === oldSatTip) ex.superset.tip = newSatTip;
+      }
+    });
+    sat.v53PrescriptionVersion = 1;
+  }
+
+  const sun = routine.find(day => day.id === 'sun___arms');
+  if (sun && sun.v53PrescriptionVersion !== 1) {
+    sun.exercises.forEach(ex => {
+      if (['sun___arms_dip', 'sun___arms_preacher', 'sun___arms_crossbody', 'sun___arms_hammer'].includes(ex.id) && ex.sets === 3) {
+        ex.sets = 2;
+      }
+    });
+    sun.v53PrescriptionVersion = 1;
+  }
+
+  const mon = routine.find(day => day.id === 'mon__lower_b');
+  if (mon && mon.v53PrescriptionVersion !== 1) {
+    mon.exercises.forEach(ex => {
+      if (ex.id === 'mon__lower_b_ex_hip_thrust' && ex.name === '45-Degree Back Extension' && ex.restSeconds === 180) setRest(ex, 120);
+      if (ex.id === 'mon__lower_b_ex5' && ex.sets === 4) ex.sets = 3;
+      if (ex.id === 'mon__lower_b_ex_back_ext' && ex.name === 'Seated Hip Abduction' && ex.restSeconds === 120) setRest(ex, 75);
+      if (ex.id === 'mon__lower_b_ex_adduction' && ex.name === 'Seated Hip Adduction' && ex.restSeconds === 120) setRest(ex, 75);
+      if (ex.id === 'mon__lower_b_ex6') {
+        if (ex.name === 'Machine Crunch' && ex.targetReps === '10–12') ex.targetReps = '10–15';
+        if (ex.restSeconds === 120) setRest(ex, 90);
+      }
+    });
+    mon.v53PrescriptionVersion = 1;
+  }
+}
+
+applyV53Prescriptions(DEFAULT_ROUTINE);
+
 if (typeof module !== "undefined") {
-  module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION };
+  module.exports = { DEFAULT_ROUTINE, ONE_TIME_SUNDAY_UPPER_B_ARMS_COMBO, EXERCISE_SUBSTITUTIONS, EXERCISE_ALIASES, RETIRED_MONDAY_ABDUCTION, MONDAY_HIP_ADDUCTION, applyV53Prescriptions };
 }

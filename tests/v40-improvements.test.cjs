@@ -214,7 +214,7 @@ test('warm-up UI shows 90 sec before intermediate warmups and configured rest be
   const warmups = app.getWarmupSets(ex.id);
   for (let i = 0; i < warmups.length - 1; i++) warmups[i].completed = true;
   const finalHtml = app.renderWarmupSets(ex);
-  assert.match(finalHtml, /Rest 2 min before working sets/);
+  assert.match(finalHtml, /Rest 3 min before working sets/);
 });
 
 test('-30s timer button disables at minimum duration and Skip reflects dynamic minimum rest', () => {

@@ -50,7 +50,7 @@ const root = path.join(__dirname, '..');
         await capture('routine-edit');
         await click('#routineExerciseForm [type=submit]');
         await click('#reviewDayBtn');
-        await page.getByText('104 → 105', {exact:true}).waitFor();
+        await page.getByText('95 → 96', {exact:true}).waitFor();
         await capture('routine-review');
       };
       await editCurl();

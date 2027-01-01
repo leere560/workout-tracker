@@ -111,10 +111,10 @@ test('v50 counts the gym week once and credits either Sunday option, including l
   const { app } = setup();
   const [wed, fri, sat, sun, mon, home] = app.routine;
   assert.equal(home.alternateFor, sun.id);
-  assert.deepEqual([wed, fri, sat, sun, mon, home].map(day => day.exercises.reduce((n, ex) => n + ex.sets, 0)), [21,22,21,20,20,15]);
-  assert.equal(app.routineWeek(app.routine).sets, 104);
+  assert.deepEqual([wed, fri, sat, sun, mon, home].map(day => day.exercises.reduce((n, ex) => n + ex.sets, 0)), [21,19,20,16,19,15]);
+  assert.equal(app.routineWeek(app.routine).sets, 95);
   const { planned } = app.calculateWeeklyVolume();
-  assert.deepEqual(['Chest','Back / Lats','Side Delts','Rear Delts','Biceps','Triceps','Forearms'].map(m => planned[m].direct), [10,12,6,5,12,12,2]);
+  assert.deepEqual(['Chest','Back / Lats','Side Delts','Rear Delts','Biceps','Triceps','Forearms'].map(m => planned[m].direct), [9,12,6,5,10,10,2]);
   const sunday = new Date(2026, 11, 20, 12);
   assert.equal(app.getSuggestedDayIndex(sunday), 3);
   for (const record of [{dayId: home.id}, {dayTitle: home.title}, {dayId: sun.id}, {dayId: 'combo', replacesDayIds: [home.id]}]) {
@@ -132,11 +132,11 @@ test('v50 alternates three rounds before the extra flye, then all Sunday pairs a
     return Array.from(app.sessionSequence(), ({ ex }) => [ex.superset?.tag || ex.name, app.getRestSeconds(ex)]);
   };
   assert.deepEqual(sequence(2).slice(12), [
-    ...Array(3).fill([['5A',60],['5B',60]]).flat(), ['5A',60],
+    ...Array(3).fill([['5A',60],['5B',60]]).flat(),
     ['Machine Reverse Pec Deck / Rear Delt',75], ['Machine Reverse Pec Deck / Rear Delt',75]
   ]);
   assert.deepEqual(sequence(3), [
-    ...[60,75,60].flatMap((rest,i) => Array(3).fill([[(i+1)+'A',rest],[(i+1)+'B',rest]]).flat()),
+    ...[[60,3],[75,2],[60,2]].flatMap(([rest,rounds],i) => Array(rounds).fill([[(i+1)+'A',rest],[(i+1)+'B',rest]]).flat()),
     ['EZ-Bar Reverse Curl',75], ['EZ-Bar Reverse Curl',75]
   ]);
   assert.ok(Object.values(app.session.logs).flat().every(row => row.weight === null && row.needsBaseline));
@@ -166,12 +166,12 @@ test('v49 upgrade refreshes untouched targets, preserves edited Saturday and hom
     for (const session of drafts) storage.set(app.getSessionKey(session.dayId),JSON.stringify(session));
     const history = storage.get('history');
     app.routine = app.loadRoutine();
-    assert.equal(storage.get('routineRev'), '27');
+    assert.equal(storage.get('routineRev'), '29');
     assert.equal(storage.get('history'), history);
     assert.equal(storage.get('gym_saved_draft_old'),JSON.stringify(home));
     assert.deepEqual(clone(app.routine[5].exercises), old[3].exercises);
     assert.deepEqual(clone(app.loadSession(5).logs), clone(home.logs));
-    assert.equal(app.getWorkingSetCounts(app.loadSession(3)).total,20);
+    assert.equal(app.getWorkingSetCounts(app.loadSession(3)).total,16);
     for (const [i, draft] of [[0,wed],[2,sat]]) {
       app.activeDayIndex=i;
       app.session=app.loadSession(i);
@@ -181,11 +181,11 @@ test('v49 upgrade refreshes untouched targets, preserves edited Saturday and hom
         assert.deepEqual(clone(app.session.exerciseOrder),clone(draft.exerciseOrder));
         if (i===2) assert.equal(app.getRestSeconds(app.routine[2].exercises[4]),120);
       } else {
-        assert.equal(app.getWorkingSetCounts().total,21);
+        assert.equal(app.getWorkingSetCounts().total, i === 0 ? 21 : 20);
         assert.deepEqual(clone(app.session.logs),clone(app.session.initialLogs));
       }
     }
-    assert.equal(app.routineWeek(app.routine).sets,104);
+    assert.equal(app.routineWeek(app.routine).sets,95);
     app.routine[2].exercises.pop();
     app.routine[0].exercises.at(-1).sets=2;
     app.saveRoutine();
@@ -204,10 +204,10 @@ test('restoring a v49 program keeps the home draft separate from gym loads and r
   assert.equal(app.applyBackupImport(plan),true);
   assert.equal(app.loadSession(5).logs.sun___db_arms_ex3[0].weight,35);
   assert.equal(app.loadSession(3).logs.sun___arms_bayesian[0].weight,null);
-  assert.equal(app.getWorkingSetCounts(app.loadSession(2)).total,21);
+  assert.equal(app.getWorkingSetCounts(app.loadSession(2)).total,20);
   const roundTrip=app.prepareBackupImport(clone(app.createBackupData()),{restoreSettings:true});
   assert.equal(roundTrip.nextState.routine.filter(day=>day.alternateFor).length,1);
-  assert.equal(app.routineWeek(roundTrip.nextState.routine).sets,104);
+  assert.equal(app.routineWeek(roundTrip.nextState.routine).sets,95);
 });
 
 test('v52 cleanly strips v51 off-day cardio slots and untouched cardio drafts while preserving lifting data', () => {
@@ -228,8 +228,129 @@ test('v52 cleanly strips v51 off-day cardio slots and untouched cardio drafts wh
   const loaded = app.loadRoutine();
   assert.equal(loaded.length, 6);
   assert.ok(!loaded.some(d => d.id === 'tue___cardio' || d.id === 'thu___cardio'));
-  assert.equal(storage.get('routineRev'), '27');
+  assert.equal(storage.get('routineRev'), '29');
   assert.equal(storage.has(app.getSessionKey('tue___cardio')), false);
   assert.equal(storage.has('gym_timer_meta_v1'), false);
   assert.deepEqual(clone(app.loadSession(0).logs), clone(wedDraft.logs));
+});
+
+test('v53 upgrades v52 prescriptions safely without mutating history, lastWeights, progressed drafts, or recovery drafts', () => {
+  const { app, context, storage } = setup();
+  const v52Routine = clone(vm.runInContext('V49_ROUTINE', context));
+  vm.runInContext('applyWeekendProgram', context)(v52Routine);
+  const hist = [
+    {
+      id: 'w_fri_1',
+      dayId: 'fri___lower_a',
+      dayTitle: 'Fri - Lower A',
+      date: '2026-12-04T18:00:00.000Z',
+      exercises: {
+        'Leg Extension': { sets: [1,2,3,4].map(n => ({ setNum: n, weight: 110, reps: 12, completed: true, targetReps: '8–12' })) },
+        'Seated Leg Curl': { sets: [1,2,3,4].map(n => ({ setNum: n, weight: 135, reps: 12, completed: true, targetReps: '8–12' })) }
+      }
+    },
+    {
+      id: 'w_sat_1',
+      dayId: 'sat___upper_b',
+      dayTitle: 'Sat - Upper B',
+      date: '2026-12-12T18:00:00.000Z',
+      exercises: {
+        'Seated Dumbbell Shoulder Press': { sets: [10,8,6].map((r, i) => ({ setNum: i+1, weight: 45, reps: r, completed: true, targetReps: '8–10' })) },
+        'Machine Pec Deck Flye': { sets: [12,12,10,10].map((r, i) => ({ setNum: i+1, weight: 70, reps: r, completed: true, targetReps: '8–12' })) }
+      }
+    },
+    {
+      id: 'w_mon_1',
+      dayId: 'mon__lower_b',
+      dayTitle: 'Mon - Lower B',
+      date: '2026-12-07T18:00:00.000Z',
+      exercises: {
+        'Machine Crunch': { sets: [12,12,12].map((r, i) => ({ setNum: i+1, weight: 65, reps: r, completed: true, targetReps: '10–12' })) }
+      }
+    }
+  ];
+  const lastWeights = app.buildLastWeightsFromHistory(hist);
+  const histJson = JSON.stringify(hist);
+  const lwJson = JSON.stringify(lastWeights);
+  app.history = clone(hist);
+  app.lastWeights = clone(lastWeights);
+
+  const v52App = Object.assign(Object.create(app), { routine: v52Routine });
+  const untouchedSessions = [0,1,2,3,4].map(i => v52App.initNewSession(i));
+  const progressedFri = v52App.initNewSession(1);
+  progressedFri.logs.fri___lower_a_ex2[0].completed = true;
+  progressedFri.logs.fri___lower_a_ex2[0].weight = 115;
+  progressedFri.lastInteractionAt = '2026-12-31T18:00:00.000Z';
+  const recoveryDraft = v52App.initNewSession(2);
+  recoveryDraft.id = 'recovery_sat_4set';
+
+  storage.set('routine', JSON.stringify(v52Routine));
+  storage.set('routineRev', '27');
+  storage.set('history', histJson);
+  storage.set('lastWeights', lwJson);
+  for (const s of untouchedSessions) storage.set(app.getSessionKey(s.dayId), JSON.stringify(s));
+  storage.set('gym_saved_draft_sat_old', JSON.stringify(recoveryDraft));
+
+  // Verify untouched upgrade + immutable history/lastWeights/recovery draft
+  app.routine = app.loadRoutine();
+  assert.equal(storage.get('routineRev'), '29');
+  assert.equal(storage.get('history'), histJson);
+  assert.equal(storage.get('lastWeights'), lwJson);
+  assert.equal(storage.get('gym_saved_draft_sat_old'), JSON.stringify(recoveryDraft));
+  assert.deepEqual([0,1,2,3,4].map(i => app.getWorkingSetCounts(app.loadSession(i)).total), [21,19,20,16,19]);
+  assert.ok([0,1,2,3,4].every(i => app.loadSession(i).v53PrescriptionVersion === 1));
+
+  // Verify progression math across historical 4-set and narrow-rep records
+  const fri = app.routine[1], sat = app.routine[2], mon = app.routine[4];
+  const legExt = fri.exercises.find(e => e.id === 'fri___lower_a_ex2');
+  const pecDeck = sat.exercises.find(e => e.id === 'sat___upper_b_ex4');
+  const crunch = mon.exercises.find(e => e.id === 'mon__lower_b_ex6');
+  const dbPress = sat.exercises.find(e => e.id === 'sat___upper_b_ex3');
+  app.session = null;
+  const extTarget = app.getSetTarget(legExt, 0, legExt.name);
+  assert.equal(extTarget.isProgressionIncrease, true);
+  assert.equal(extTarget.targetWeight, 115);
+  assert.equal(extTarget.targetReps, 8);
+  const pecSet3 = app.getSetTarget(pecDeck, 2, pecDeck.name);
+  assert.equal(pecSet3.isProgressionIncrease, false);
+  assert.equal(pecSet3.targetWeight, 70);
+  assert.equal(pecSet3.targetReps, 11);
+  const crunchTarget = app.getSetTarget(crunch, 0, crunch.name);
+  assert.equal(crunchTarget.isProgressionIncrease, false);
+  assert.equal(crunchTarget.targetWeight, 65);
+  assert.equal(crunchTarget.targetReps, 13);
+  assert.equal(dbPress.targetReps, '8–12');
+  assert.equal(dbPress.restSeconds, 180);
+
+  // Verify progressed Friday session stays untouched at 4-set Leg Extension
+  storage.set(app.getSessionKey(fri.id), JSON.stringify(progressedFri));
+  app.activeDayIndex = 1;
+  const loadedFri = app.loadSession(1);
+  assert.equal(loadedFri.logs.fri___lower_a_ex2.length, 4);
+  assert.equal(loadedFri.logs.fri___lower_a_ex2[0].completed, true);
+  assert.equal(loadedFri.logs.fri___lower_a_ex2[0].weight, 115);
+  assert.equal(loadedFri.v53PrescriptionVersion, undefined);
+});
+
+test('v53 preserves prior custom overrides and post-upgrade routine editor edits across reload', () => {
+  const { app, context, storage } = setup();
+  const customV52 = clone(vm.runInContext('V49_ROUTINE', context));
+  vm.runInContext('applyWeekendProgram', context)(customV52);
+  const fri = customV52.find(d => d.id === 'fri___lower_a');
+  const legExt = fri.exercises.find(e => e.id === 'fri___lower_a_ex2');
+  const abd = fri.exercises.find(e => e.id === 'fri___lower_a_ex_abduction');
+  legExt.sets = 5;
+  abd.restSeconds = 150;
+  abd.rest = '150 sec';
+  storage.set('routine', JSON.stringify(customV52));
+  storage.set('routineRev', '27');
+
+  app.routine = app.loadRoutine();
+  const upgradedFri = app.routine.find(d => d.id === 'fri___lower_a');
+  assert.equal(upgradedFri.exercises.find(e => e.id === 'fri___lower_a_ex2').sets, 5);
+  assert.equal(upgradedFri.exercises.find(e => e.id === 'fri___lower_a_ex_abduction').restSeconds, 150);
+  // Post-upgrade deliberate edit back to 4 sets must survive reload
+  upgradedFri.exercises.find(e => e.id === 'fri___lower_a_ex3').sets = 4;
+  app.saveRoutine();
+  assert.equal(app.loadRoutine().find(d => d.id === 'fri___lower_a').exercises.find(e => e.id === 'fri___lower_a_ex3').sets, 4);
 });
